@@ -10,6 +10,7 @@ export interface AttendanceConfigState {
   gracePeriod: string;
   shiftSwapMode: string;
   requireReasonSwap: boolean;
+  requireWifi: boolean;
   allowDoubleCheckin: boolean;
   latePenaltyPct: string;
   earlyLeavePenaltyPct: string;
@@ -90,6 +91,12 @@ export default function AttendanceConfigModal({
             </Select>
           </Field>
         )}
+        <div className="rounded-lg border border-gray-200 px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <Toggle label="Yêu cầu Wi-Fi khi chấm công" checked={config.requireWifi} onChange={setFlag("requireWifi")} disabled={saving} />
+          </div>
+          <p className="mt-2 text-xs text-gray-500">Khi bật, nhân viên phải kết nối đúng Wi-Fi chi nhánh để vào ca, ra ca hoặc chấm công kép.</p>
+        </div>
         <div className="rounded-xl border border-gray-200 p-4">
           <div className="flex items-center gap-2 mb-4">
             <span className="w-7 h-7 rounded-lg bg-danger-50 text-danger-700 flex items-center justify-center shrink-0">

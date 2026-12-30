@@ -63,17 +63,18 @@ export default function DashboardOverviewPage() {
     };
   }, []);
 
-  // Filter if manager
+  const displayedBranches = isManager ? branches.filter((branch) => branch.id === branchId) : branches;
   const displayedEmployees = isManager
-    ? employees.filter(
-        (e) => employeeBranchOf(e) === branchId
-      )
+    ? employees.filter((employee) => branchId && employee.branchId === branchId)
     : employees;
+  const displayedDepartments = isManager
+    ? departments.filter((department) => displayedEmployees.some((employee) => employee.departmentId === department.id))
+    : departments;
 
   const totalEmployees = displayedEmployees.length;
   const activeEmployees = displayedEmployees.filter((e) => e.status !== "vô hiệu hóa").length;
-  const activeBranches = branches.filter((b) => b.status === "hoạt động").length;
-  const activeDepartments = departments.filter((d) => d.status === "hoạt động").length;
+  const activeBranches = displayedBranches.filter((b) => b.status === "hoạt động").length;
+  const activeDepartments = displayedDepartments.filter((d) => d.status === "hoạt động").length;
 
   // Recent 5 employees
   const recentEmployees = [...displayedEmployees].slice(0, 5);
@@ -96,7 +97,7 @@ export default function DashboardOverviewPage() {
         const raw = employeeBranchOf(e);
         return (
           <Badge tone="gray">
-            {branches.find((b) => b.id === raw)?.name || raw || "—"}
+            {displayedBranches.find((b) => b.id === raw)?.name || raw || "—"}
           </Badge>
         );
       },
@@ -131,14 +132,14 @@ export default function DashboardOverviewPage() {
         <StatCard
           title="Chi nhánh hoạt động"
           value={String(activeBranches)}
-          description={`${branches.length} chi nhánh toàn chuỗi`}
+          description={isManager ? "Chi nhánh phụ trách" : `${displayedBranches.length} chi nhánh toàn chuỗi`}
           icon={<FontAwesomeIcon icon={faStore} fontSize={18} />}
           tone="info"
         />
         <StatCard
           title="Cơ cấu Phòng ban"
           value={String(activeDepartments)}
-          description={`${departments.length} bộ phận chuyên môn`}
+          description={`${displayedDepartments.length} bộ phận chuyên môn`}
           icon={<FontAwesomeIcon icon={faSitemap} fontSize={18} />}
           tone="warning"
         />
@@ -154,10 +155,10 @@ export default function DashboardOverviewPage() {
       {/* Phân bổ nhân sự theo Chi nhánh */}
       <Card>
         <CardHeader>
-          <CardTitle>Mạng lưới Chi nhánh & Phân bổ Nhân sự</CardTitle>
+          <CardTitle>{isManager ? "Chi nhánh phụ trách" : "Mạng lưới Chi nhánh & Phân bổ Nhân sự"}</CardTitle>
         </CardHeader>
         <CardBody className="space-y-4">
-          {branches.map((b) => {
+          {displayedBranches.map((b) => {
             const count = displayedEmployees.filter(
               (e) => employeeBranchOf(e) === (b.id || "")
             ).length;

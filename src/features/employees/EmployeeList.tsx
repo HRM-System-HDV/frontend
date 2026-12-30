@@ -38,15 +38,18 @@ export default function EmployeeSection({
   onBranchFilterChange,
 }: Props) {
   const [searchQuery, setSearchQuery] = useLocalStorageState<string>("hrm_employees_search", "");
-  const [internalBranchFilter, setInternalBranchFilter] = useState<string>(
-    isManager && managerBranch ? managerBranch : "all"
-  );
-  const branchFilter = selectedBranchFilter !== undefined ? selectedBranchFilter : internalBranchFilter;
+  const [internalBranchFilter, setInternalBranchFilter] = useState("all");
+  const branchFilter = isManager
+    ? managerBranch || "all"
+    : selectedBranchFilter ?? internalBranchFilter;
   const setBranchFilter = (val: string) => {
     if (onBranchFilterChange) onBranchFilterChange(val);
     else setInternalBranchFilter(val);
   };
-  const [departmentFilter, setDepartmentFilter] = useLocalStorageState<string>("hrm_employees_dept_filter", "all");
+  const [savedDepartmentFilter, setDepartmentFilter] = useLocalStorageState<string>("hrm_employees_dept_filter", "all");
+  const departmentFilter = departments.some((department) => department.id === savedDepartmentFilter)
+    ? savedDepartmentFilter
+    : "all";
 
   const filteredEmployees = useMemo(() => {
     return employees.filter((e) => {

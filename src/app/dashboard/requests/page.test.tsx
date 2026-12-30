@@ -15,6 +15,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   apiDelete,
 }));
 vi.mock("@/context/AuthContext", () => ({ useCurrentUser: () => currentUser }));
+vi.mock("@/components/ui/PageHeader", () => ({ default: ({ actions }: { actions: React.ReactNode }) => actions }));
 
 const branchId = "019a7a00-0000-7000-8000-000000000001";
 const employeeId = "019a7a00-0000-7000-8000-000000000002";
@@ -148,4 +149,18 @@ describe("request deletion", () => {
     await renderWithRequest({ branchId: "other-branch" }, false);
     expect(screen.queryByRole("button", { name: "Xóa đơn" })).not.toBeInTheDocument();
   });
+});
+
+it("loads and saves the Wi-Fi requirement for the selected branch", async () => {
+  currentUser.role = "manager"; currentUser.branchId = branchId;
+  localStorage.clear();
+  apiPut.mockReset().mockResolvedValue({});
+  apiGet.mockImplementation(async (path: string) => path.startsWith("/api/attendance/config") ? { requireWifi: true } : []);
+  render(<RequestsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Cấu hình chấm công" }));
+  const toggle = await screen.findByRole("switch", { name: "Yêu cầu Wi-Fi khi chấm công" });
+  expect(toggle).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole("button", { name: /Lưu/ }));
+  await waitFor(() => expect(apiPut).toHaveBeenCalledWith(`/api/attendance/config?branchId=${branchId}`, expect.objectContaining({ requireWifi: false })));
 });

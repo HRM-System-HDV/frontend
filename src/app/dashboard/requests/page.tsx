@@ -110,6 +110,7 @@ export default function RequestsPage() {
     gracePeriod: "5",
     shiftSwapMode: "manager_approval",
     requireReasonSwap: true,
+    requireWifi: true,
     allowDoubleCheckin: true,
     latePenaltyPct: "10",
     earlyLeavePenaltyPct: "10",

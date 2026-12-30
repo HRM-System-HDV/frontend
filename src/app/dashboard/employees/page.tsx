@@ -22,10 +22,6 @@ import { useCurrentUser } from "@/context/AuthContext";
 import { canAccessPath, NoAccessNotice } from "@/lib/permissions";
 import { useLocalStorageState } from "@/hooks/useLocalStorage";
 
-// ID chi nhánh được giữ nguyên như dữ liệu backend trả về.
-const normalizeBranchId = (value?: string | null) =>
-  (value || "");
-
 export default function EmployeesPage() {
   const { role, branchId, user } = useCurrentUser();
   const userId = user?.userId;
@@ -101,7 +97,7 @@ export default function EmployeesPage() {
 
   // Nếu là Manager, lọc thêm ở client để đảm bảo chuẩn an toàn hiển thị
   const filteredEmployees = isManager
-    ? rawEmployees.filter((e) => normalizeBranchId(e.branchId) === normalizeBranchId(branchId))
+    ? rawEmployees.filter((employee) => branchId && employee.branchId === branchId)
     : rawEmployees;
 
   const handleCreateEmployee = async (payload: Partial<Employee>) => {
