@@ -22,6 +22,15 @@ it("the connection check calls ping and never sends a payout SOAP request", asyn
   expect(postSoapPayroll).not.toHaveBeenCalled();
   expect(screen.queryByText("Gửi lệnh chi lương qua SOAP")).not.toBeInTheDocument();
 });
+it("opens the add account form from the company accounts card when the list is empty", async () => {
+  render(<BankIntegrationPage />);
+  const title = await screen.findByRole("heading", { name: "Tài khoản Doanh nghiệp & Ngân hàng Chi lương" });
+  const addButton = screen.getByRole("button", { name: "Thêm" });
+  expect(title.parentElement).toContainElement(addButton);
+  expect(screen.queryByRole("button", { name: "Thêm tài khoản ngân hàng" })).not.toBeInTheDocument();
+  fireEvent.click(addButton);
+  expect(await screen.findByText("Thêm tài khoản ngân hàng doanh nghiệp")).toBeInTheDocument();
+});
 it("admin can edit and save SOAP settings without submitting status metadata", async () => {
   render(<BankIntegrationPage />);
   await screen.findByText("Chưa kiểm tra");

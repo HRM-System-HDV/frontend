@@ -12,7 +12,7 @@ describe("DepartmentModal component", () => {
   it("uses department candidates across branches and saves the selected employee ID", async () => {
     vi.mocked(apiGet).mockResolvedValueOnce([{ id: "outside-employee", name: "Nhân viên chi nhánh khác" }]);
     const onSave = vi.fn();
-    render(<DepartmentModal open onClose={vi.fn()} department={{ id: "dept-1", departmentCode: "IT", name: "IT", manager: "", status: "hoạt động" }} onSave={onSave} />);
+    render(<DepartmentModal open onClose={vi.fn()} department={{ id: "dept-1", name: "IT", manager: "", status: "hoạt động" }} onSave={onSave} />);
     await screen.findByRole("option", { name: "Nhân viên chi nhánh khác" });
     expect(apiGet).toHaveBeenCalledWith("/api/departments/dept-1/manager-candidates");
     const option = screen.getByRole("option", { name: "Nhân viên chi nhánh khác" });
@@ -23,7 +23,7 @@ describe("DepartmentModal component", () => {
   });
 
   it("displays the backend count and responsible person's name", () => {
-    render(<DepartmentList departments={[{ id: "dept-1", departmentCode: "IT", name: "IT", manager: "Người phụ trách", staff: 7, status: "hoạt động" }]} onEdit={vi.fn()} />);
+    render(<DepartmentList departments={[{ id: "dept-1", name: "IT", manager: "Người phụ trách", staff: 7, status: "hoạt động" }]} onEdit={vi.fn()} />);
     expect(screen.getByText("7")).toBeInTheDocument();
     expect(screen.getByText("Người phụ trách")).toBeInTheDocument();
   });
@@ -43,7 +43,6 @@ describe("DepartmentModal component", () => {
     const mockDept: Department = {
       id: "dept-1",
       name: "Phòng Công Nghệ",
-      departmentCode: "IT-01",
       manager: "Trần Văn B",
       status: "hoạt động",
       staff: 8,
@@ -80,7 +79,7 @@ describe("DepartmentModal component", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it("calls onSave when valid name is entered", () => {
+  it("creates a department using its name and default values", () => {
     const onSave = vi.fn();
     render(
       <DepartmentModal
@@ -93,15 +92,15 @@ describe("DepartmentModal component", () => {
 
     const nameInput = screen.getByPlaceholderText(/Nhập tên phòng ban.../i);
     fireEvent.change(nameInput, { target: { value: "Phòng Truyền Thông" } });
-    fireEvent.change(screen.getByPlaceholderText("VD: PB-001"), { target: { value: "PB-TT" } });
 
     const createButton = screen.getByRole("button", { name: "Tạo phòng ban" });
     fireEvent.click(createButton);
 
-    expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: "Phòng Truyền Thông",
-      })
-    );
+    expect(onSave).toHaveBeenCalledWith({
+      id: undefined,
+      name: "Phòng Truyền Thông",
+      managerId: null,
+      status: "hoạt động",
+    });
   });
 });

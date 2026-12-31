@@ -76,7 +76,6 @@ export default function DepartmentsPage() {
           name: data.name,
           managerId: data.managerId || null,
           status: data.status,
-          departmentCode: data.departmentCode,
         });
         if (!updated?.id) throw new Error("Phản hồi phòng ban không hợp lệ");
         showToast("Cập nhật phòng ban thành công!", "success");
@@ -85,7 +84,6 @@ export default function DepartmentsPage() {
           name: data.name,
           managerId: data.managerId || null,
           status: data.status || "hoạt động",
-          departmentCode: data.departmentCode,
         });
         if (!created?.id) throw new Error("Phản hồi phòng ban không hợp lệ");
         showToast("Thêm phòng ban mới thành công!", "success");

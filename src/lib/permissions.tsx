@@ -48,34 +48,34 @@ function menu(label: string, href: string, icon: IconDefinition): SidebarItem {
 // Admin: toàn bộ tính năng, gồm cả tính năng hệ thống (chi nhánh, ngân hàng,
 // Wi-Fi, SOAP, nhật ký thao tác).
 const ADMIN_MENU: SidebarItem[] = [
-  menu("Tổng quan Dashboard", "/dashboard", faChartPie),
-  menu("Nhân sự toàn công ty", "/dashboard/employees", faUsers),
+  menu("Tổng quan", "/dashboard", faChartPie),
+  menu("Nhân sự", "/dashboard/employees", faUsers),
   menu("Quản lý Phòng ban", "/dashboard/departments", faSitemap),
-  menu("Quản lý Chi nhánh", "/dashboard/branches", faStore),
+  menu("Chi nhánh", "/dashboard/branches", faStore),
   // organization-service chặn ghi danh mục vị trí bằng assertAdmin nên menu chỉ có
   // ở tầng admin; manager vẫn chọn chức danh được trên hồ sơ (GET /api/positions).
-  menu("Danh mục Vị trí", "/dashboard/positions", faUserTie),
-  menu("Phân ca làm việc", "/dashboard/shifts", faCalendarWeek),
+  menu("Vị trí", "/dashboard/positions", faUserTie),
+  menu("Ca làm việc", "/dashboard/shifts", faCalendarWeek),
   menu("Giao việc & Nhiệm vụ", "/dashboard/tasks", faClipboardList),
-  menu("Phê duyệt yêu cầu", "/dashboard/requests", faArrowRightArrowLeft),
-  menu("Phiếu lương toàn công ty", "/dashboard/payslips", faCoins),
-  menu("Kết nối Ngân hàng", "/dashboard/bank", faBuildingColumns),
+  menu("Yêu cầu", "/dashboard/requests", faArrowRightArrowLeft),
+  menu("Phiếu lương", "/dashboard/payslips", faCoins),
+  menu("Ngân hàng", "/dashboard/bank", faBuildingColumns),
   menu("Bảng tin & Thông báo", "/dashboard/news", faNewspaper),
   menu("Nội quy & Quy định", "/dashboard/regulations", faGavel),
   menu("Cấu hình Wi-Fi", "/dashboard/wifi", faWifi),
-  menu("Lịch sử thao tác", "/dashboard/backlog", faClockRotateLeft),
+  menu("Lịch sử", "/dashboard/backlog", faClockRotateLeft),
 ];
 
 // Manager: vận hành chi nhánh; BE giới hạn sửa/xóa chi nhánh theo branchId.
 const MANAGER_MENU: SidebarItem[] = [
-  menu("Tổng quan Dashboard", "/dashboard", faChartPie),
-  menu("Nhân sự chi nhánh", "/dashboard/employees", faUsers),
+  menu("Tổng quan", "/dashboard", faChartPie),
+  menu("Nhân sự", "/dashboard/employees", faUsers),
   menu("Cơ cấu Phòng ban", "/dashboard/departments", faSitemap),
-  menu("Quản lý Chi nhánh", "/dashboard/branches", faStore),
-  menu("Phân ca làm việc", "/dashboard/shifts", faCalendarWeek),
+  menu("Chi nhánh", "/dashboard/branches", faStore),
+  menu("Ca làm việc", "/dashboard/shifts", faCalendarWeek),
   menu("Giao việc & Nhiệm vụ", "/dashboard/tasks", faClipboardList),
-  menu("Duyệt yêu cầu chi nhánh", "/dashboard/requests", faArrowRightArrowLeft),
-  menu("Bảng công & Lương chi nhánh", "/dashboard/payslips", faCoins),
+  menu("Yêu cầu", "/dashboard/requests", faArrowRightArrowLeft),
+  menu("Phiếu lương", "/dashboard/payslips", faCoins),
   menu("Bảng tin & Thông báo", "/dashboard/news", faNewspaper),
   menu("Nội quy & Quy định", "/dashboard/regulations", faGavel),
 ];
@@ -84,12 +84,12 @@ const MANAGER_MENU: SidebarItem[] = [
 // nội quy, xem đơn của mình, cập nhật nhiệm vụ được giao, xem phiếu lương của
 // chính mình (payroll-service tự scope theo employeeId).
 const STAFF_MENU: SidebarItem[] = [
-  menu("Tổng quan Dashboard", "/dashboard", faChartPie),
+  menu("Tổng quan", "/dashboard", faChartPie),
   menu("Bảng tin & Thông báo", "/dashboard/news", faNewspaper),
   menu("Nội quy & Quy định", "/dashboard/regulations", faGavel),
-  menu("Đơn từ của tôi", "/dashboard/requests", faArrowRightArrowLeft),
+  menu("Yêu cầu", "/dashboard/requests", faArrowRightArrowLeft),
   menu("Nhiệm vụ được giao", "/dashboard/tasks", faClipboardList),
-  menu("Phiếu lương của tôi", "/dashboard/payslips", faCoins),
+  menu("Phiếu lương", "/dashboard/payslips", faCoins),
 ];
 
 const MENUS: Record<AppRole, { title: string; items: SidebarItem[] }> = {

@@ -110,7 +110,7 @@ export default function DashboardOverviewPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        breadcrumb={[{ label: "HRM", href: "#" }, { label: "Bảng điều khiển" }]}
+        breadcrumb={[{ label: "HRM", href: "#" }, { label: "Tổng quan" }]}
       />
 
       {/* Lỗi tải dữ liệu: không được hiển thị "0 nhân sự" như thật */}

@@ -17,7 +17,7 @@ async function openCreate() {
   fireEvent.change(screen.getByPlaceholderText("Họ và tên nhân viên"), { target: { value: "Bình" } });
   fireEvent.change(screen.getByPlaceholderText("nv@company.com"), { target: { value: "binh@test.vn" } });
   fireEvent.change(screen.getByPlaceholderText("Nhập số công thỏa thuận"), { target: { value: "22" } });
-  selectOption("Kế toán (KT)", "position");
+  selectOption("Kế toán", "position");
 }
 describe("Employee page contract", () => {
   beforeEach(() => {
@@ -26,8 +26,8 @@ describe("Employee page contract", () => {
       if (path.startsWith("/api/employees/")) return employee;
       if (path.startsWith("/api/employees")) return [employee];
       if (path === "/api/branches") return [{ id: "branch", name: "Chi nhánh A" }];
-      if (path === "/api/departments") return [{ id: "department", name: "Phòng A", departmentCode: "PA" }];
-      if (path === "/api/positions") return [{ id: "position", name: "Kế toán", positionCode: "KT", departmentId: "department" }];
+      if (path === "/api/departments") return [{ id: "department", name: "Phòng A" }];
+      if (path === "/api/positions") return [{ id: "position", name: "Kế toán", departmentId: "department" }];
       if (path === "/api/auth/users") return [account];
       return [];
     });

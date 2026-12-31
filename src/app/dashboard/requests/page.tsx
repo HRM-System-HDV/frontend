@@ -330,7 +330,7 @@ export default function RequestsPage() {
       )}
 
       <PageHeader
-        breadcrumb={[{ label: "HRM", href: "#" }, { label: "Phê duyệt yêu cầu" }]}
+        breadcrumb={[{ label: "HRM", href: "#" }, { label: "Yêu cầu" }]}
         actions={
           canReviewRequests ? (
             <div className="flex items-center gap-2">

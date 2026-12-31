@@ -206,19 +206,12 @@ export default function BankIntegrationPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Tích hợp Ngân hàng & Cổng thanh toán"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="white" disabled={loading || pinging} onClick={() => setSoapConfigOpen(true)}>
               <FontAwesomeIcon icon={faGear} fontSize={11} /> Cấu hình SOAP
             </Button>
             <Button variant="white" onClick={() => setTestModalOpen(true)}>Gửi lệnh SOAP</Button>
-            <Button
-              key="btn-add-bank" variant="white"
-              onClick={() => setCreateAccountOpen(true)}
-            >
-              <FontAwesomeIcon icon={faPlus} fontSize={11} /> Thêm tài khoản ngân hàng
-            </Button>
             <Button
               key="btn-create-payout" onClick={() => setCreateDisburseOpen(true)}
               disabled={partners.length === 0}
@@ -255,6 +248,7 @@ export default function BankIntegrationPage() {
           {/* Partner Banks Grid */}
           <BankPartnersList
             partners={partners}
+            onAddAccount={() => setCreateAccountOpen(true)}
             onOpenConfig={(p) => setSelectedBankConfig(p)}
           />
 

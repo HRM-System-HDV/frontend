@@ -18,7 +18,6 @@ interface Props {
 }
 
 export default function PositionModal({ open, onClose, position, departments, onSave, onDelete, onLock }: Props) {
-  const [positionCode, setPositionCode] = useState(position?.positionCode || "");
   const [name, setName] = useState(position?.name || "");
   const [departmentId, setDepartmentId] = useState(position?.departmentId || "");
   const [status, setStatus] = useState<"hoạt động" | "tạm dừng">(position?.status || "hoạt động");
@@ -26,11 +25,10 @@ export default function PositionModal({ open, onClose, position, departments, on
   const staff = position?.staff ?? 0;
 
   const handleSave = () => {
-    if (!name.trim() || !positionCode.trim()) return;
+    if (!name.trim()) return;
     onSave({
       id: position?.id,
       name: name.trim(),
-      positionCode: positionCode.trim(),
       departmentId: departmentId || null,
       status,
       staff,
@@ -73,20 +71,16 @@ export default function PositionModal({ open, onClose, position, departments, on
       }
     >
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
-        <Field label="Mã vị trí" required className="md:col-span-2">
-          <Input value={positionCode} onChange={(e) => setPositionCode(e.target.value)} placeholder="VD: POS-IT" />
-        </Field>
-
         <Field label="Tên vị trí / chức danh" required className="md:col-span-2">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nhập tên vị trí..." />
         </Field>
 
         <Field label="Phòng ban áp dụng" className="md:col-span-2">
-          <Select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+          <Select aria-label="Phòng ban áp dụng" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
             <option value="">— Dùng mọi phòng ban (liên chi nhánh) —</option>
             {departments.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.name} ({d.departmentCode})
+                {d.name}
               </option>
             ))}
           </Select>

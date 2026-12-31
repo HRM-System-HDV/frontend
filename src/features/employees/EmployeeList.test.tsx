@@ -6,7 +6,7 @@ import EmployeeSection from "./EmployeeList";
 it("shows branch employees when the saved department is no longer available", () => {
   localStorage.setItem("hrm_employees_dept_filter", JSON.stringify("old-department"));
   const department: Department = {
-    id: "department", name: "Kế toán", departmentCode: "KT", manager: "", status: "hoạt động",
+    id: "department", name: "Kế toán", manager: "", status: "hoạt động",
   };
   const employee: Employee = {
     id: "employee", name: "Nhân viên A", email: "", phone: "",

@@ -130,8 +130,6 @@ export interface BranchManagerCandidate { id: string; name: string; systemRole: 
 export interface Department {
   id: string;
   name: string;
-  /** Mã nghiệp vụ của phòng ban; dùng ID để liên kết. */
-  departmentCode: string;
   managerId?: string | null;
   manager: string;
   status: "hoạt động" | "tạm dừng";
@@ -141,8 +139,6 @@ export interface Department {
 export interface Position {
   id: string;
   name: string;
-  /** Mã nghiệp vụ của vị trí; dùng ID để liên kết. */
-  positionCode: string;
   /** null = vị trí liên chi nhánh, khai báo dùng được ở mọi phòng ban. */
   departmentId: string | null;
   status: "hoạt động" | "tạm dừng";

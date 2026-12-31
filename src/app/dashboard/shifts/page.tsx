@@ -778,7 +778,7 @@ export default function ShiftsPage() {
       )}
 
       <PageHeader
-        breadcrumb={[{ label: "HRM", href: "#" }, { label: "Lịch ca" }]}
+        breadcrumb={[{ label: "HRM", href: "#" }, { label: "Ca làm việc" }]}
         actions={
           <div className="flex items-center gap-2">
             {/* Bỏ border ngoài: p-1 (8px) + pill 28px đã đúng 36px, thêm border

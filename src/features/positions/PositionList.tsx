@@ -30,8 +30,7 @@ export default function PositionList({ positions, departments, onEdit }: Props) 
     return positions.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
-        p.positionCode.toLowerCase().includes(q) ||
-        (p.departmentId ? (departmentName.get(p.departmentId) || "").toLowerCase().includes(q) : true)
+        (p.departmentId ? departmentName.get(p.departmentId) ?? "" : "Dùng mọi phòng ban").toLowerCase().includes(q)
     );
   }, [positions, searchQuery, departmentName]);
 
@@ -40,10 +39,7 @@ export default function PositionList({ positions, departments, onEdit }: Props) 
       key: "name",
       header: "Vị trí / Chức danh",
       render: (p) => (
-        <div className="min-w-0">
-          <span className="font-semibold text-gray-900">{p.name}</span>
-          <span className="block font-mono text-xs text-gray-500">{p.positionCode}</span>
-        </div>
+        <span className="font-semibold text-gray-900">{p.name}</span>
       ),
     },
     {
@@ -100,7 +96,7 @@ export default function PositionList({ positions, departments, onEdit }: Props) 
             className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
           />
           <Input
-            placeholder="Tìm theo tên, mã, phòng ban..."
+            placeholder="Tìm theo tên, phòng ban..."
             className="pl-8 py-1.5 text-xs"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

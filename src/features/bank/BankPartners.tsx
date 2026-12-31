@@ -15,17 +15,22 @@ import type { BankPartner } from "./types";
 
 interface Props {
   partners: BankPartner[];
+  onAddAccount: () => void;
   onOpenConfig: (p: BankPartner) => void;
 }
 
 export default function BankPartnersList({
   partners,
+  onAddAccount,
   onOpenConfig,
 }: Props) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Tài khoản Doanh nghiệp & Ngân hàng Chi lương</CardTitle>
+        <Button variant="white" size="sm" onClick={onAddAccount}>
+          Thêm
+        </Button>
       </CardHeader>
       <CardBody>
         {partners.length === 0 ? (
