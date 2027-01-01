@@ -86,7 +86,7 @@ export default function LoginPage() {
     setForgotMessage(null);
     try {
       const res = await apiPost<{ ok: boolean; message?: string }>("/api/auth/forgot-password", { email: forgotEmail });
-      setForgotMessage(res.message || "Vì lý do bảo mật, vui lòng liên hệ quản trị viên hoặc quản lý để được cấp lại mật khẩu.");
+      setForgotMessage(res.message || "Nếu email đã đăng ký, hãy kiểm tra hộp thư để đặt lại mật khẩu.");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Không thể đặt lại mật khẩu";
       setForgotError(msg);

@@ -15,6 +15,7 @@ import { apiGet, apiPost, apiPut, apiDelete, GatewayError } from "@/lib/api";
 import type { Employee, Branch } from "@/types";
 import type { ShiftTemplate, WorkShift, WeeklyRegistration, ShiftRegistrationRecord, BackendShift } from "@/features/shifts/types";
 import ShiftTemplateSection from "@/features/shifts/ShiftTemplates";
+import { attendanceStatus } from "@/features/shifts/attendanceStatus";
 import WorkShiftSection from "@/features/shifts/ShiftList";
 import GeneralScheduleSection from "@/features/shifts/ScheduleOverview";
 import WeeklyRegistrationSection from "@/features/shifts/WeekWishes";
@@ -76,57 +77,9 @@ function mapBackendShiftToWorkShift(
   const date = formatDate(s.workDate) || "—";
 
   const attendance = s.attendance ?? null;
-  const attendanceState: string = s.attendanceState || "";
-  const attendanceResult: string = String(attendance?.status ?? "");
-  // BE lưu checkIn/checkOut là mốc thời gian (DateTime) ở attendance -> FE cần "HH:mm".
   const checkInTime = toHHmm(attendance?.checkIn);
   const checkOutTime = toHHmm(attendance?.checkOut);
-  const isCheckedIn = !!checkInTime;
-  let status: WorkShift["status"] = "Chưa chấm công";
-  if (s.status === "đã hủy") {
-    status = "Quên chấm công";
-  } else if (attendanceState === "completed" || attendanceResult === "present") {
-    status = "Đúng giờ";
-  } else if (attendanceResult === "late" || attendanceResult === "late_early_leave") {
-    status = "Trễ";
-  } else if (attendanceResult === "early_leave") {
-    status = "Về sớm";
-  } else if (attendanceState === "missed_checkin" || attendanceState === "missed_checkout") {
-    status = "Quên chấm công";
-  } else {
-    // Nếu chưa check-in và đã quá giờ bắt đầu ca (hoặc ngày trong quá khứ) -> Quên chấm công
-    if (!isCheckedIn && date !== "—") {
-      const parsed = parseDate(date);
-      if (parsed) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const shiftDate = new Date(parsed);
-        shiftDate.setHours(0, 0, 0, 0);
-
-        if (shiftDate.getTime() < today.getTime()) {
-          status = "Quên chấm công";
-        } else if (shiftDate.getTime() === today.getTime()) {
-          const startStr = (s.scheduledStart || scheduled.split("-")[0] || "07:00").trim();
-          const [sh, sm] = startStr.split(":").map(Number);
-          const startMin = (sh || 0) * 60 + (sm || 0);
-
-          const now = new Date();
-          const nowMin = now.getHours() * 60 + now.getMinutes();
-          if (nowMin >= startMin) {
-            status = "Quên chấm công";
-          } else {
-            status = "Chưa chấm công";
-          }
-        } else {
-          status = "Chưa chấm công";
-        }
-      } else {
-        status = "Chưa chấm công";
-      }
-    } else {
-      status = "Chưa chấm công";
-    }
-  }
+  const status = attendanceStatus(s);
 
   return {
     id: s.id,

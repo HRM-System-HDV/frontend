@@ -104,14 +104,14 @@ export default function BankPartnersList({
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-gray-600">
-                    <span>Trạng thái liên kết:</span>
+                    <span>Kết nối SOAP</span>
                     {isConnected ? (
                       <span className="inline-flex items-center justify-end gap-1 text-[11px] font-semibold text-emerald-700 text-right">
-                        <FontAwesomeIcon icon={faCircleCheck} fontSize={11} /> Sẵn sàng chuyển tiền
+                        <FontAwesomeIcon icon={faCircleCheck} fontSize={11} /> Đã kết nối
                       </span>
                     ) : (
                       <span className="inline-flex items-center justify-end gap-1 text-[11px] font-semibold text-red-600 text-right">
-                        <FontAwesomeIcon icon={faCircleXmark} fontSize={11} /> Chưa kết nối Gateway
+                        <FontAwesomeIcon icon={faCircleXmark} fontSize={11} /> Chưa xác nhận kết nối
                       </span>
                     )}
                   </div>

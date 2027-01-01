@@ -164,14 +164,14 @@ export default function BankConfigModal({ partner, branches, onClose, onSaved, o
             Chứng thực Bảo mật & Trạng thái Hệ thống
           </div>
           <div className="flex justify-between text-gray-700">
-            <span>Trạng thái liên kết:</span>
+            <span>Kết nối SOAP</span>
             {isConnected ? (
               <span className="font-semibold text-emerald-700 flex items-center gap-1">
-                <FontAwesomeIcon icon={faCircleCheck} fontSize={11} /> Đã kết nối & Sẵn sàng chi lương
+                <FontAwesomeIcon icon={faCircleCheck} fontSize={11} /> Đã kết nối
               </span>
             ) : (
               <span className="font-semibold text-red-600 flex items-center gap-1">
-                <FontAwesomeIcon icon={faCircleXmark} fontSize={11} /> Chưa kết nối Gateway
+                <FontAwesomeIcon icon={faCircleXmark} fontSize={11} /> Chưa xác nhận kết nối
               </span>
             )}
           </div>

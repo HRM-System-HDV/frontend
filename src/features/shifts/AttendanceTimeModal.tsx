@@ -4,7 +4,7 @@ import { useState } from "react";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Form";
-import { toInputDateTime } from "@/lib/utils";
+import { toAttendanceInput } from "@/lib/utils";
 
 export interface AttendanceTimePayload {
   /** ISO có múi giờ — `time.timestamp()` của work-service từ chối chuỗi không có Z/+07:00. */
@@ -38,15 +38,15 @@ export default function AttendanceTimeModal({
   onClose,
   onSubmit,
 }: Props) {
-  const [checkIn, setCheckIn] = useState(() => toInputDateTime(initialCheckIn));
-  const [checkOut, setCheckOut] = useState(() => toInputDateTime(initialCheckOut));
+  const [checkIn, setCheckIn] = useState(() => toAttendanceInput(initialCheckIn));
+  const [checkOut, setCheckOut] = useState(() => toAttendanceInput(initialCheckOut));
   const [penaltyNote, setPenaltyNote] = useState("");
 
   const handleSubmit = () => {
     if (!checkIn || !checkOut) return;
     const payload: AttendanceTimePayload = {
-      checkIn: new Date(checkIn).toISOString(),
-      checkOut: new Date(checkOut).toISOString(),
+      checkIn: new Date(`${checkIn}+07:00`).toISOString(),
+      checkOut: new Date(`${checkOut}+07:00`).toISOString(),
     };
     if (penaltyNote.trim()) payload.penaltyNote = penaltyNote.trim();
     onSubmit(payload);
@@ -70,7 +70,7 @@ export default function AttendanceTimeModal({
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-gray-600">{shiftLabel}</p>
+        <p className="text-sm text-gray-600">{shiftLabel} · Giờ Việt Nam (UTC+7)</p>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Giờ vào" required>
             <Input type="datetime-local" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} disabled={saving} />
@@ -79,6 +79,11 @@ export default function AttendanceTimeModal({
             <Input type="datetime-local" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} disabled={saving} />
           </Field>
         </div>
+        {checkIn && checkIn === checkOut && (
+          <p role="alert" className="text-sm text-amber-800">
+            Giờ vào và giờ ra trùng nhau. Ca này cần đối soát và sẽ được loại khỏi công, lương và tiền phạt đến khi sửa giờ.
+          </p>
+        )}
         <Field label="Ghi chú xử phạt (tùy chọn)">
           <Input value={penaltyNote} onChange={(e) => setPenaltyNote(e.target.value)} disabled={saving} placeholder="VD: Nhân viên quên chốt ra, có xác nhận của quản lý" />
         </Field>

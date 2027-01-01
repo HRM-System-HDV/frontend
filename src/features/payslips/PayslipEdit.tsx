@@ -49,7 +49,7 @@ export function EditPayslipModal({ payslip, bonusStr, penaltyStr, reasonStr, onB
         return (
           <div className="flex flex-col gap-4">
             <div className="rounded-lg bg-gray-50 p-3 text-sm flex justify-between items-center">
-              <span className="text-gray-600">Lương cơ bản ({payslip.days} ngày công):</span><span className="font-bold text-gray-800">{formatVND(baseSalary)}</span>
+              <span className="text-gray-600">Lương cơ bản ({payslip.days} ca):</span><span className="font-bold text-gray-800">{formatVND(baseSalary)}</span>
             </div>
             <Field label="Tiền Thưởng (VNĐ)"><Input type="number" value={bonusStr} onChange={(e) => onBonusChange(e.target.value)} placeholder="Nhập số tiền thưởng (VD: 500000)" /></Field>
             <Field label="Tiền Phạt (VNĐ)"><Input type="number" value={penaltyStr} onChange={(e) => onPenaltyChange(e.target.value)} placeholder="Nhập số tiền phạt (VD: 100000)" /></Field>
