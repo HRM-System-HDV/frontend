@@ -47,6 +47,12 @@ async function parseEnvelope(res: Response) {
   return body;
 }
 
+let signingOut = false;
+
+export function setSigningOut(value: boolean) {
+  signingOut = value;
+}
+
 let refreshInFlight: Promise<boolean> | null = null;
 
 /**
@@ -57,6 +63,7 @@ let refreshInFlight: Promise<boolean> | null = null;
  * làm lộ vòng xoay vòng và giết luôn phiên đang còn tốt.
  */
 export function refreshSession(): Promise<boolean> {
+  if (signingOut) return Promise.resolve(false);
   if (!refreshInFlight) {
     refreshInFlight = fetch(`${GATEWAY_URL}/api/auth/refresh`, {
       method: "POST",
@@ -85,7 +92,8 @@ async function gatewayFetch(path: string, init: RequestInit): Promise<Response> 
  * Khi gateway trả 401 (hết phiên làm việc giữa chừng): đánh dấu cờ vào
  * sessionStorage để trang login hiển thị toast, rồi đá về /login giữ ?from=.
  */
-export function markSessionExpiredAndRedirect() {  if (typeof window === "undefined") return;
+export function markSessionExpiredAndRedirect() {
+  if (signingOut || typeof window === "undefined") return;
   try {
     sessionStorage.setItem("hrm_session_expired", "1");
     const next = window.location.pathname + window.location.search;

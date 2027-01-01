@@ -9,7 +9,7 @@ import React, {
   useState,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { GATEWAY_URL, GatewayError, refreshSession } from "@/lib/api";
+import { GATEWAY_URL, GatewayError, refreshSession, setSigningOut } from "@/lib/api";
 
 export interface UserSession {
   userId: string;
@@ -230,6 +230,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthenticated(true);
       setLoading(false);
       signingOutRef.current = false;
+      setSigningOut(false);
     } finally {
       clearTimeout(timer);
     }
@@ -237,6 +238,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     signingOutRef.current = true;
+    setSigningOut(true);
+    try {
+      sessionStorage.removeItem("hrm_session_expired");
+    } catch {
+      /* ignore */
+    }
     sessionEpochRef.current += 1;
     try {
       const controller = new AbortController();

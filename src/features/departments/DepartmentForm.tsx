@@ -7,9 +7,9 @@ import { Field, Input, Select } from "@/components/ui/Form";
 import type { Department } from "@/types";
 import { apiGet } from "@/lib/api";
 
-// Đúng 4 trường organization-service nhận (orgValidator fields.department);
+// Các trường organization-service nhận (orgValidator fields.department);
 // manager/staff/createdAt do BE tính và trả về, không gửi lên.
-export type DepartmentFormPayload = Pick<Department, "name" | "departmentCode" | "managerId" | "status"> & { id?: string };
+export type DepartmentFormPayload = Pick<Department, "name" | "managerId" | "status"> & { id?: string };
 
 interface Props {
   open: boolean;
@@ -36,7 +36,6 @@ export default function DepartmentModal({ open, onClose, department, onSave, onD
       .finally(() => { if (!ignore) setLoadingCandidates(false); });
     return () => { ignore = true; };
   }, [open, departmentId]);
-  const [departmentCode, setDepartmentCode] = useState(department?.departmentCode || "");
   const [name, setName] = useState(department?.name || "");
   const [manager, setManager] = useState(
     department?.managerId || ""
@@ -46,11 +45,10 @@ export default function DepartmentModal({ open, onClose, department, onSave, onD
   );
 
   const handleSave = () => {
-    if (!name.trim() || !departmentCode.trim()) return;
+    if (!name.trim()) return;
     onSave({
       id: department?.id,
       name: name.trim(),
-      departmentCode: departmentCode.trim(),
       managerId: manager || null,
       status,
     });
@@ -91,9 +89,6 @@ export default function DepartmentModal({ open, onClose, department, onSave, onD
       }
     >
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
-        <Field label="Mã phòng ban" required className="md:col-span-2">
-          <Input value={departmentCode} onChange={e => setDepartmentCode(e.target.value)} placeholder="VD: PB-001" />
-        </Field>
         <Field label="Tên phòng ban" required className="md:col-span-2">
           <Input
             value={name}

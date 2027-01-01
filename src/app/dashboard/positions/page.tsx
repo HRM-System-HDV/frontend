@@ -93,7 +93,6 @@ export default function PositionsPage() {
       setActionInProgress(true);
       const payload = {
         name: data.name,
-        positionCode: data.positionCode,
         departmentId: data.departmentId || null,
         status: data.status,
       };

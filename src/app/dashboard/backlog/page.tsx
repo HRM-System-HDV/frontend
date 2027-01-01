@@ -95,7 +95,7 @@ export default function BacklogPage() {
     <div className="space-y-4">
       {/* Tiêu đề trang */}
       <PageHeader
-        breadcrumb={[{ label: "Hệ thống", href: "#" }, { label: "Lịch sử thao tác" }]}
+        breadcrumb={[{ label: "Hệ thống", href: "#" }, { label: "Lịch sử" }]}
       />
 
       {error && (

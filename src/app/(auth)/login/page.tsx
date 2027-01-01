@@ -40,22 +40,25 @@ export default function LoginPage() {
   // Toast "Phiên làm việc đã hết hạn" — thumbnail ngang góc phải trên, tự ẩn sau ~6s.
   // Cờ đến từ hai nơi: sessionStorage (client tự đá về) và ?expired=1 (proxy đá
   // trước khi trang kịp mount), nên phải đọc cả hai.
-  const [expToast, setExpToast] = useState(() => {
-    if (typeof window === "undefined") return false;
+  const [expToast, setExpToast] = useState(false);
+  const [expToastExit, setExpToastExit] = useState(false);
+
+  useEffect(() => {
+    let expired = new URLSearchParams(window.location.search).get("expired") === "1";
     try {
-      const expired =
-        sessionStorage.getItem("hrm_session_expired") === "1" ||
-        new URLSearchParams(window.location.search).get("expired") === "1";
-      if (expired) {
+      if (sessionStorage.getItem("hrm_session_expired") === "1") {
+        expired = true;
         sessionStorage.removeItem("hrm_session_expired");
-        return true;
       }
     } catch {
       /* ignore */
     }
-    return false;
-  });
-  const [expToastExit, setExpToastExit] = useState(false);
+    if (expired) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Read the browser-only flag after hydration.
+      setExpToast(true);
+    }
+  }, []);
+
   useEffect(() => {
     if (!expToast) return;
     const t1 = setTimeout(() => setExpToastExit(true), 5700);

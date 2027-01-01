@@ -890,7 +890,7 @@ export default function EmployeeDetailModal({
                       )}
                       {departments.map((d) => (
                         <option key={d.id} value={d.id}>
-                          {d.name} ({d.departmentCode})
+                          {d.name}
                         </option>
                       ))}
                     </Select>
@@ -899,7 +899,7 @@ export default function EmployeeDetailModal({
                   <Field label="Vị trí / Chức vụ">
                     <Select value={positionId} onChange={e => setPositionId(e.target.value)}>
                       <option value="">— Chưa gán vị trí —</option>
-                      {positions.filter(p => !p.departmentId || p.departmentId === department).map(p => <option key={p.id} value={p.id}>{p.name} ({p.positionCode})</option>)}
+                      {positions.filter(p => !p.departmentId || p.departmentId === department).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </Select>
                   </Field>
                 </div>

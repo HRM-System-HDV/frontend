@@ -233,7 +233,7 @@ export default function RequestDetailModal({
                   {request.type === "tạm ứng" ? "Số tiền đề xuất:" : "Khoảng thời gian:"}
                 </div>
                 <div className={`font-bold text-sm mt-0.5 ${request.type === "tạm ứng" ? "text-purple-700 text-base" : "text-gray-800"}`}>
-                  {request.type === "tạm ứng" ? (request.amount || request.title || "—") : `${request.from} → ${request.to}`}
+                  {request.type === "tạm ứng" ? (request.amount || request.title || "—") : (request.periodLabel || "Chưa có thông tin thời gian")}
                 </div>
                 <div className="text-[11px] text-gray-400 mt-1">
                   Mã tham chiếu: #{request.id}

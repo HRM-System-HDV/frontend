@@ -61,6 +61,7 @@ export interface WorkShift {
 
 export interface WeeklyRegistration {
   id: string;
+  employeeId?: string;
   employeeName: string;
   role: string;
   branch: string;

@@ -209,6 +209,7 @@ function parseBackendRegistrations(
       const { branchName, branchId } = resolveBranchDisplay(rawBranch, branchesList);
       directWeeklyList.push({
         id: item.id || `reg-${Date.now()}`,
+        employeeId: item.employeeId || empObj?.id,
         employeeName: empName,
         role: item.role || empObj?.role || "Nhân viên",
         branch: branchName,
@@ -282,6 +283,7 @@ function parseBackendRegistrations(
 
     directWeeklyList.push({
       id: items[0]?.id || `reg-${empId}`,
+      employeeId: items[0]?.employeeId || empObj?.id,
       employeeName: empName,
       role,
       branch: branchName,
@@ -462,7 +464,7 @@ export default function ShiftsPage() {
       }
 
       if (shiftsRes.status === "fulfilled" && Array.isArray(shiftsRes.value)) {
-        setWorkShiftList(shiftsRes.value.map((s) => mapBackendShiftToWorkShift(s, currentEmpMap, currentEmpPhoneMap, branchesData, employeesData, templatesData)));
+        setWorkShiftList(shiftsRes.value.filter((s) => s.status !== "đã hủy").map((s) => mapBackendShiftToWorkShift(s, currentEmpMap, currentEmpPhoneMap, branchesData, employeesData, templatesData)));
       } else if (shiftsRes.status === "rejected") {
         // Lỗi mạng/403 không được hiển thị như "không có ca nào".
         setError(errorMessage(shiftsRes.reason, "Không thể tải dữ liệu ca làm việc từ gateway"));
@@ -527,7 +529,7 @@ export default function ShiftsPage() {
 
         if (shiftsRes.status === "fulfilled" && Array.isArray(shiftsRes.value)) {
           setWorkShiftList(
-            shiftsRes.value.map((s) =>
+            shiftsRes.value.filter((s) => s.status !== "đã hủy").map((s) =>
               mapBackendShiftToWorkShift(s, currentEmpMap, currentEmpPhoneMap, branchesData, employeesData, templatesData)
             )
           );
@@ -563,7 +565,7 @@ export default function ShiftsPage() {
     [branches]
   );
 
-  const currentAssignEmployee = assignEmployee || empList[0]?.name || "";
+  const currentAssignEmployee = assignEmployee || empList.find((employee) => employee.status === "đang làm")?.id || "";
   const currentAssignBranch =
     !isManager && assignBranch && !validBranchIds.has(assignBranch)
       ? branches[0]?.id || ""
@@ -717,32 +719,58 @@ export default function ShiftsPage() {
   };
 
   // Tạo & phân ca mới (POST /api/shifts)
-  const handleAssignShift = async () => {
-    const targetBranch = currentAssignBranch;
+  const openAssignModal = (templateId: string, date: string, branch: string) => {
+    const effectiveBranch = isManager
+      ? managerBranch
+      : (branch && branch !== "all" ? branch : (sharedBranch !== "all" ? sharedBranch : ""));
+    setAssignEmployee("");
+    setAssignTemplateId(templateId);
+    setAssignDate(date);
+    setAssignBranch(effectiveBranch);
+    setAssignShiftOpen(true);
+  };
+
+  const assignShift = async (templateId: string, date: string, targetBranch: string, employeeId: string) => {
+    if (actionInProgress) return false;
     if (!targetBranch) {
       showToast("Vui lòng chọn chi nhánh cho ca làm việc", "danger");
-      return;
+      return false;
     }
-    const template = templates.find((t) => t.id === currentAssignTemplateId) || templates[0];
-    const matchedEmp = empList.find((e) => e.name === currentAssignEmployee);
+    const template = templates.find((t) => t.id === templateId);
+    const matchedEmp = empList.find((e) => e.id === employeeId && e.status === "đang làm");
+    if (!matchedEmp) {
+      showToast("Vui lòng chọn nhân viên đang làm việc", "danger");
+      return false;
+    }
+    if (!template) {
+      showToast("Không tìm thấy ca làm việc", "danger");
+      return false;
+    }
     const payload = {
-      employeeId: matchedEmp?.id || currentAssignEmployee,
+      employeeId: matchedEmp.id,
       branchId: targetBranch,
-      workDate: formatDate(assignDate),
-      templateId: template?.id,
+      workDate: formatDate(date),
+      templateId: template.id,
     };
 
     try {
       setActionInProgress(true);
       await apiPost("/api/shifts", payload);
       await fetchData();
-      showToast(`Đã phân công thành công cho "${currentAssignEmployee}" (${template?.name || "Ca trực"})`, "success");
-      setAssignShiftOpen(false);
+      showToast(`Đã phân công thành công cho "${matchedEmp.name}" (${template.name})`, "success");
+      return true;
     } catch (e: unknown) {
       const msg = e instanceof GatewayError ? e.message : "Lỗi khi phân công ca làm việc";
       showToast(msg, "danger");
+      return false;
     } finally {
       setActionInProgress(false);
+    }
+  };
+
+  const handleAssignShift = async () => {
+    if (await assignShift(currentAssignTemplateId, assignDate, currentAssignBranch, currentAssignEmployee)) {
+      setAssignShiftOpen(false);
     }
   };
 
@@ -778,7 +806,7 @@ export default function ShiftsPage() {
       )}
 
       <PageHeader
-        breadcrumb={[{ label: "HRM", href: "#" }, { label: "Lịch ca" }]}
+        breadcrumb={[{ label: "HRM", href: "#" }, { label: "Ca làm việc" }]}
         actions={
           <div className="flex items-center gap-2">
             {/* Bỏ border ngoài: p-1 (8px) + pill 28px đã đúng 36px, thêm border
@@ -875,15 +903,7 @@ export default function ShiftsPage() {
                 onDeleteShift={handleRemoveShift}
                 onCheckIn={openAttendanceDialog}
                 onCheckOut={openAttendanceDialog}
-                onOpenAssignModal={(templateId, date, branch) => {
-                  const effectiveBranch = isManager
-                    ? managerBranch
-                    : (branch && branch !== "all" ? branch : (sharedBranch !== "all" ? sharedBranch : ""));
-                  setAssignTemplateId(templateId);
-                  setAssignDate(date);
-                  setAssignBranch(effectiveBranch);
-                  setAssignShiftOpen(true);
-                }}
+                onOpenAssignModal={openAssignModal}
               />
 
               {/* Bảng danh sách chi tiết phân công */}
@@ -919,6 +939,10 @@ export default function ShiftsPage() {
                 selectedBranch={sharedBranch}
                 onBranchChange={setSharedBranch}
                 onDeleteRegistration={handleDeleteRegistration}
+                assigning={actionInProgress}
+                onAssignRegistration={(templateId, date, branch, employeeId) =>
+                  assignShift(templateId, date, isManager ? managerBranch : branch, employeeId)
+                }
               />
 
               {/* Bảng Lịch sử đăng ký ca */}
@@ -928,7 +952,7 @@ export default function ShiftsPage() {
                 branches={branches}
                 onAssignFromRegistration={(rec) => {
                   const matchedEmp = empList.find((e) => e.name === rec.employeeName || e.id === rec.employeeId);
-                  if (matchedEmp) setAssignEmployee(matchedEmp.name);
+                  if (matchedEmp) setAssignEmployee(matchedEmp.id);
                   if (rec.branchId && rec.branchId !== "—") setAssignBranch(rec.branchId);
                   setAssignDate(formatDate(rec.date));
                   const matchedT = templates.find((t) => t.name.toLowerCase() === rec.templateName.toLowerCase());

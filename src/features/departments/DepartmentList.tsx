@@ -29,7 +29,6 @@ export default function DepartmentList({
     return departments.filter(
       (d) =>
         d.name.toLowerCase().includes(q) ||
-        d.departmentCode.toLowerCase().includes(q) ||
         // `manager` có thể null (phòng ban chưa bổ nhiệm người phụ trách) —
         // bắt buộc chặn null trước khi toLowerCase, giống cột "Phụ trách" bên dưới.
         Boolean(d.manager && d.manager.toLowerCase().includes(q))

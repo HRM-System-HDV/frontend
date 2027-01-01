@@ -16,7 +16,7 @@ export interface StaffInShift {
   id: string;
   rawId?: string;
   // Id nhân sự trong DB — trang cha cần để mở form giờ chấm công
-  // (PUT /api/attendance/:shiftId). Dòng suy ra từ đăng ký ca không có id này.
+  // (PUT /api/attendance/:shiftId) hoặc chọn nhân viên khi phân công.
   employeeId?: string;
   name: string;
   role: string;
@@ -48,6 +48,8 @@ interface Props {
   isManager?: boolean;
   managerBranch?: string;
   onOpenAssignModal?: (templateId: string, date: string, branch: string) => void;
+  onAssignRegistration?: (templateId: string, date: string, branch: string, employeeId: string) => Promise<boolean>;
+  assigning?: boolean;
   onDeleteShift?: (shiftId: string) => void;
   onDeleteRegistration?: (regId: string) => void;
   // Chấm công do trang cha ghi qua work-service (PUT /api/attendance/:shiftId).
@@ -85,6 +87,8 @@ export default function GeneralScheduleSection({
   isManager = false,
   managerBranch,
   onOpenAssignModal,
+  onAssignRegistration,
+  assigning,
   onDeleteShift,
   onDeleteRegistration,
   onCheckIn,
@@ -193,6 +197,8 @@ export default function GeneralScheduleSection({
   }, [weekOffset]);
 
   const currentDay = weekDays[selectedDayIndex] || weekDays[0];
+  const detailTemplateId = detailShift?.templateId;
+  const detailEmployeeId = detailStaff?.employeeId;
 
   // Xây dựng danh sách ca làm việc của ngày được chọn — chỉ từ API.
   const dayShifts: GeneralShiftItem[] = useMemo(() => {
@@ -275,6 +281,7 @@ export default function GeneralScheduleSection({
         .map((r, idx): StaffInShift => ({
           id: `reg-${r.id}-${idx}`,
           rawId: r.dayRegistrationIds?.[currentDay.key] || r.id,
+          employeeId: r.employeeId,
           name: r.employeeName,
           role: r.role || "Nhân sự",
           branch: r.branch,
@@ -783,6 +790,10 @@ export default function GeneralScheduleSection({
         })()}
         shift={detailShift}
         day={currentDay}
+        assigning={assigning}
+        onAssign={mode === "registration" && onAssignRegistration && detailTemplateId && detailEmployeeId
+          ? () => onAssignRegistration(detailTemplateId, currentDay.fullDate, detailStaff?.branchId || "", detailEmployeeId)
+          : undefined}
         onCancelShift={(staffId) => {
           const targetStaff = dayShifts.flatMap((s) => s.staffList).find((s) => s.id === staffId);
           const realId = targetStaff?.rawId || (staffId.startsWith("reg-") ? staffId.replace(/^reg-/, "").replace(/-\d+$/, "") : staffId.startsWith("api-") ? staffId.split("-")[1] : staffId);

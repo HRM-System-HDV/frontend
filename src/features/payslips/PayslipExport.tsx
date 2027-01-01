@@ -157,7 +157,7 @@ export async function exportPayslipsToExcel(slips: Payslip[], options: ExportOpt
       bonus,
       penalty,
       net,
-      p.status === "đã chốt" ? "Đã chốt" : "Chưa chốt",
+      p.status === "đã thanh toán" ? "Đã thanh toán" : p.status === "đã chốt" ? "Đã chốt" : "Chưa chốt",
       cleanText(p.reason || ""),
     ]);
     row.height = 22;
@@ -203,7 +203,7 @@ export async function exportPayslipsToExcel(slips: Payslip[], options: ExportOpt
     totalBonus,
     totalPenalty,
     totalNet,
-    `${slips.filter((p) => p.status === "đã chốt").length} phiếu đã chốt`,
+    `${slips.filter((p) => p.status === "đã chốt" || p.status === "đã thanh toán").length} phiếu đã chốt`,
     "",
   ]);
   totalRow.height = 26;
@@ -291,7 +291,7 @@ export default function ExportPayslipModal({
       const matchMonth = selectedMonth === "all" || p.month === selectedMonth;
       const matchStatus =
         selectedStatus === "all" ||
-        (selectedStatus === "closed" && p.status === "đã chốt") ||
+        (selectedStatus === "closed" && (p.status === "đã chốt" || p.status === "đã thanh toán")) ||
         (selectedStatus === "pending" && p.status === "chưa chốt");
       const matchBranch = selectedBranch === "all" || p.branch === selectedBranch;
       return matchMonth && matchStatus && matchBranch;
