@@ -33,6 +33,7 @@ interface PayslipRow {
   workedShifts: number | null;
   penaltyOverride: number | string | null;
   issuedAt: string;
+  payoutId?: string | null;
   adjustmentReason?: string | null;
 }
 
@@ -57,6 +58,7 @@ function mapPayslip(r: PayslipRow, emp?: EmployeeRow): Payslip {
     branch: r.branchId || undefined,
     month: r.month,
     days: r.workedShifts,
+    workedShifts: r.workedShifts,
     salaryType: r.salaryType,
     workedHours: r.workedHours == null ? null : Number(r.workedHours),
     penaltyOverride: r.penaltyOverride == null ? null : Number(r.penaltyOverride),
@@ -65,7 +67,7 @@ function mapPayslip(r: PayslipRow, emp?: EmployeeRow): Payslip {
     penalty: Number(r.totalPenalty) || 0,
     total: Number(r.netSalary) || 0,
     reason: r.adjustmentReason || undefined,
-    status: (["confirmed", "paid"].includes(r.status) ? "đã chốt" : "chưa chốt") as Payslip["status"],
+    status: r.status === "paid" ? "đã thanh toán" : r.status === "confirmed" ? "đã chốt" : "chưa chốt",
   };
 }
 
@@ -103,6 +105,8 @@ export default function PayslipsPage() {
   const detail = useApiDetail();
   const [detailSlipTarget, setDetailSlipTarget] = useState<Payslip | null>(null);
   const [confirmCloseSlipTarget, setConfirmCloseSlipTarget] = useState<Payslip | null>(null);
+  const [reopenTargetId, setReopenTargetId] = useState<string | null>(null);
+  const [reopening, setReopening] = useState(false);
   const [closingOne, setClosingOne] = useState(false);
   const [attConfigSaving, setAttConfigSaving] = useState(false);
   const [attConfig, setAttConfig] = useState<AttendanceConfigState>({
@@ -198,13 +202,15 @@ export default function PayslipsPage() {
 
   const handleSavePayslipEdit = async () => {
     if (!editSlipTarget || savingEdit) return;
-    if (![editBonusStr, editPenaltyStr].every(value => /^\d{1,15}$/.test(value.trim()))) {
+    if (![editBonusStr, editPenaltyStr].every(value => /^\d{0,15}$/.test(value.trim()))) {
       alert("Thưởng và phạt phải là số nguyên VNĐ không âm, tối đa 15 chữ số.");
       return;
     }
     const bonusVal = Number(editBonusStr);
     const penaltyVal = Number(editPenaltyStr);
-    if ((bonusVal > 0 || penaltyVal > 0) && !editReasonStr.trim()) {
+    const penaltyChanged = penaltyVal !== (editSlipTarget.penalty ?? 0);
+    const manualPenalty = penaltyChanged ? penaltyVal : (editSlipTarget.penaltyOverride ?? 0);
+    if ((bonusVal > 0 || manualPenalty > 0) && !editReasonStr.trim()) {
       alert("Vui lòng nhập lý do điều chỉnh khi có tiền thưởng hoặc phạt!");
       return;
     }
@@ -212,7 +218,7 @@ export default function PayslipsPage() {
     try {
       const updated = await apiPut<PayslipRow>(`/api/payroll/payslips/${editSlipTarget.id}`, {
         bonus: bonusVal,
-        totalPenalty: penaltyVal,
+        ...(penaltyChanged ? { totalPenalty: penaltyVal } : {}),
         adjustmentReason: editReasonStr.trim() || null,
       });
       setSlips((prev) =>
@@ -223,6 +229,7 @@ export default function PayslipsPage() {
                 bonus: Number(updated.bonus) || 0,
                 salary: Number(updated.baseSalary) || 0,
                 penalty: Number(updated.totalPenalty) || 0,
+                penaltyOverride: updated.penaltyOverride == null ? null : Number(updated.penaltyOverride),
                 total: Number(updated.netSalary) || 0,
                 reason: updated.adjustmentReason || undefined,
               }
@@ -234,6 +241,26 @@ export default function PayslipsPage() {
       alert(e instanceof GatewayError ? e.message : "Lỗi điều chỉnh phiếu lương.");
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const handleReopenPayslip = async () => {
+    if (!reopenTargetId || reopening || !window.confirm("Hủy chốt phiếu lương để chỉnh sửa?")) return;
+    setReopening(true);
+    try {
+      const row = await apiPost<PayslipRow>(`/api/payroll/payslips/${encodeURIComponent(reopenTargetId)}/reopen`, {});
+      const fresh = mapPayslip(row, employees.find((employee) => employee.id === row.employeeId));
+      setSlips((items) => items.map((item) => item.id === fresh.id ? fresh : item));
+      setDetailSlipTarget(null);
+      setReopenTargetId(null);
+      setEditBonusStr(fresh.bonus ? String(fresh.bonus) : "");
+      setEditPenaltyStr(fresh.penalty ? String(fresh.penalty) : "");
+      setEditReasonStr(fresh.reason ?? "");
+      setEditSlipTarget(fresh);
+    } catch (e) {
+      alert(e instanceof GatewayError ? e.message : "Không hủy chốt được phiếu lương.");
+    } finally {
+      setReopening(false);
     }
   };
 
@@ -382,13 +409,15 @@ export default function PayslipsPage() {
                 </Button>
               </>
             )}
-            <Button
-              variant="white"
-              onClick={() => setExportOpen(true)}
-              className="flex items-center gap-1.5 text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 border-emerald-200"
-            >
-              <FontAwesomeIcon icon={faFileExcel} className="text-emerald-600" fontSize={15} /> Xuất file
-            </Button>
+            {canWritePayroll && (
+              <Button
+                variant="white"
+                onClick={() => setExportOpen(true)}
+                className="flex items-center gap-1.5 text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 border-emerald-200"
+              >
+                <FontAwesomeIcon icon={faFileExcel} className="text-emerald-600" fontSize={15} /> Xuất file
+              </Button>
+            )}
             {canConfigureAttendance && (
               <Button variant="white" onClick={() => setAttendanceOpen(true)}>
                 <FontAwesomeIcon icon={faGear} fontSize={16} /> Cấu hình chấm công
@@ -421,12 +450,13 @@ export default function PayslipsPage() {
             void detail.loadDetail<PayslipRow>(`/api/payroll/payslips/${encodeURIComponent(p.id)}`, (row) => {
               const fresh = mapPayslip(row, employees.find((employee) => employee.id === row.employeeId));
               setSlips((items) => items.map((item) => item.id === fresh.id ? fresh : item));
-              if (canWritePayroll && fresh.status !== "đã chốt") {
+              if (canWritePayroll && row.status === "pending_confirmation") {
                 setEditSlipTarget(fresh);
                 setEditBonusStr(fresh.bonus ? String(fresh.bonus) : "");
                 setEditPenaltyStr(fresh.penalty ? String(fresh.penalty) : "");
                 setEditReasonStr(fresh.reason ?? "");
               } else {
+                setReopenTargetId(canWritePayroll && row.status === "confirmed" && !row.payoutId ? row.id : null);
                 setDetailSlipTarget(fresh);
               }
             });
@@ -516,7 +546,12 @@ export default function PayslipsPage() {
         onConfirm={handleConfirmCloseOne}
         onCancel={() => setConfirmCloseSlipTarget(null)}
       />
-      <PayslipDetailModal payslip={detailSlipTarget} onClose={() => setDetailSlipTarget(null)} />
+      <PayslipDetailModal
+        payslip={detailSlipTarget}
+        onClose={() => setDetailSlipTarget(null)}
+        onReopen={reopenTargetId ? handleReopenPayslip : undefined}
+        reopening={reopening}
+      />
       <ExportPayslipModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}

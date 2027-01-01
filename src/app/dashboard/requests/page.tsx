@@ -46,6 +46,21 @@ function mapBackendRequest(r: any, empMap?: Map<string, string>): ShiftRequest {
     to = r.requestedCheckOut ? formatDateTime(r.requestedCheckOut) : "—";
   }
 
+  const shiftLabel = (shift?: { date?: string; start?: string; end?: string }) => {
+    if (!shift?.date) return null;
+    const hours = shift.start && shift.end ? ` ${shift.start}–${shift.end}` : "";
+    return `${formatDate(shift.date)}${hours}`;
+  };
+  const swapShifts = type === "đổi ca"
+    ? [
+        r.sourceShiftId && (shiftLabel(r.sourceShift) ?? "Ca gốc không còn dữ liệu"),
+        r.targetShiftId && (shiftLabel(r.targetShift) ?? "Ca đổi không còn dữ liệu"),
+      ].filter(Boolean)
+    : [];
+  const periodLabel = swapShifts.length
+    ? swapShifts.join(" → ")
+    : [from, to].filter((value) => value !== "—").join(" → ") || "Chưa có thông tin thời gian";
+
   // advanceAmount là chuỗi Decimal (số nguyên VNĐ) do BE serialize.
   const amount =
     r.advanceAmount != null && Number.isFinite(Number(r.advanceAmount))
@@ -59,6 +74,7 @@ function mapBackendRequest(r: any, empMap?: Map<string, string>): ShiftRequest {
     type,
     title: r.title,
     amount,
+    periodLabel,
     from,
     to,
     reason: r.content || r.title || "",
@@ -226,7 +242,7 @@ export default function RequestsPage() {
 
       // Tìm kiếm tự do trên các trường hiển thị ở bảng
       if (q) {
-        const haystack = [r.employee, r.branch, r.type, r.title, r.reason, r.from, r.to, r.status, r.amount]
+        const haystack = [r.employee, r.branch, r.type, r.title, r.reason, r.periodLabel, r.status, r.amount]
           .filter(Boolean)
           .join(" ")
           .toLowerCase();

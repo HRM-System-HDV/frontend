@@ -73,7 +73,6 @@ export default function RegulationsManagementPage() {
     try {
       if (editingItem) {
         const updated = await apiPut<Regulation>(`/api/regulations/${editingItem.id}`, {
-          regulationCode: input.regulationCode?.trim() || editingItem.regulationCode,
           title: input.title.trim(),
           category: input.category,
           summary: input.summary.trim() || input.title.trim(),
@@ -89,7 +88,6 @@ export default function RegulationsManagementPage() {
         if (viewingItem?.id === editingItem.id) setViewingItem(updated);
       } else {
         const created = await apiPost<Regulation>("/api/regulations", {
-          ...(input.regulationCode?.trim() ? { regulationCode: input.regulationCode.trim() } : {}),
           title: input.title.trim(),
           category: input.category,
           summary: input.summary.trim() || input.title.trim(),

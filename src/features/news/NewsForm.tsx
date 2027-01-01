@@ -94,18 +94,16 @@ export default function CreateNewsModal({
       }
     >
       <div className="text-sm">
-        {/* 1. Tiêu đề thông báo */}
-        <Field label="Tiêu đề thông báo" required className="mb-4">
-          <Input
-            placeholder="VD: Thông báo kiểm kê chi nhánh, lịch nghỉ lễ..."
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            disabled={saving}
-          />
-        </Field>
+        <div className="grid grid-cols-1 gap-4 mb-4 md:grid-cols-2">
+          <Field label="Tiêu đề thông báo" required className={isAdmin ? "mb-0 md:col-span-2" : "mb-0"}>
+            <Input
+              placeholder="VD: Thông báo kiểm kê chi nhánh, lịch nghỉ lễ..."
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              disabled={saving}
+            />
+          </Field>
 
-        {/* 2. Hàng 2 cột: Phân loại chuyên mục & Chi nhánh áp dụng */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <Field label="Phân loại chuyên mục" className="mb-0">
             <Select
               value={newTag}

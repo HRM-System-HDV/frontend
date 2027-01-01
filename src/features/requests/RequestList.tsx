@@ -78,6 +78,7 @@ export default function ShiftRequestSection({
     },
     {
       key: "employee",
+      className: "whitespace-normal",
       header: "Nhân viên",
       render: (r) => <span className="font-semibold text-gray-800">{r.employee}</span>,
     },
@@ -88,14 +89,15 @@ export default function ShiftRequestSection({
     },
     {
       key: "period",
+      className: "whitespace-normal",
       header: "Thời gian / Số tiền",
       render: (r) => (
         r.type === "tạm ứng" ? (
           <span className="font-semibold text-purple-700 text-sm">
-            {r.amount || r.title || `${r.from} → ${r.to}`}
+            {r.amount || r.title || "—"}
           </span>
         ) : (
-          <span className="text-gray-600 text-sm">{r.from} → {r.to}</span>
+          <span className="text-gray-600 text-sm">{r.periodLabel || "Chưa có thông tin thời gian"}</span>
         )
       ),
     },

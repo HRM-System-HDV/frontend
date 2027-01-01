@@ -15,6 +15,8 @@ interface Props {
   staff: StaffInShift | null;
   shift: GeneralShiftItem | null;
   day: { name: string; fullDate: string; isToday: boolean } | null;
+  onAssign?: () => Promise<boolean>;
+  assigning?: boolean;
   onCancelShift: (staffId: string, shiftId: string) => void;
   onCheckIn: (staffId: string, shiftId: string) => void;
   onCheckOut?: (staffId: string, shiftId: string) => void;
@@ -31,6 +33,8 @@ export default function StaffShiftDetailModal({
   staff,
   shift,
   day,
+  onAssign,
+  assigning = false,
   onCancelShift,
   onCheckIn,
   onCheckOut,
@@ -106,11 +110,11 @@ export default function StaffShiftDetailModal({
       title={mode === "registration" ? "Chi tiết đăng ký ca" : "Chi tiết ca làm việc"}
       size="lg"
       footer={
-        <div className="flex flex-wrap items-center justify-end gap-2.5">
-          <Button variant="white" onClick={onClose} className="px-5 py-2">Đóng</Button>
-          {mode === "registration" ? (
+        mode === "registration" ? (
+          <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
             <Button
               variant="danger"
+              disabled={assigning}
               onClick={() => {
                 onCancelShift(staff.id, shift.id);
                 onClose();
@@ -119,19 +123,38 @@ export default function StaffShiftDetailModal({
             >
               <FontAwesomeIcon icon={faTrashCan} fontSize={16} /> Hủy đăng ký
             </Button>
-          ) : showAdminActions ? (
-            isCheckedIn && !isLate ? (
-              <Button variant="danger" onClick={() => { onCancelShift(staff.id, shift.id); onClose(); }} className="px-4 py-2 whitespace-nowrap"><FontAwesomeIcon icon={faTrashCan} fontSize={16} /> Hủy ca</Button>
-            ) : (
-              <>
+            <div className="ml-auto flex flex-wrap items-center gap-2.5">
+              <Button variant="white" onClick={onClose} className="px-5 py-2">Đóng</Button>
+              {onAssign && (
+                <Button
+                  disabled={assigning}
+                  onClick={async () => {
+                    if (await onAssign()) onClose();
+                  }}
+                  className="px-5 py-2"
+                >
+                  <FontAwesomeIcon icon={faUserCheck} fontSize={16} /> {assigning ? "Đang phân công..." : "Phân công"}
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
+            <Button variant="white" onClick={onClose} className="px-5 py-2">Đóng</Button>
+            {showAdminActions ? (
+              isCheckedIn && !isLate ? (
                 <Button variant="danger" onClick={() => { onCancelShift(staff.id, shift.id); onClose(); }} className="px-4 py-2 whitespace-nowrap"><FontAwesomeIcon icon={faTrashCan} fontSize={16} /> Hủy ca</Button>
-                <Button onClick={() => { onCheckIn(staff.id, shift.id); onClose(); }} className="px-5 py-2 whitespace-nowrap"><FontAwesomeIcon icon={faUserCheck} fontSize={16} /> Chấm công</Button>
-              </>
-            )
-          ) : showEmployeeSupplement ? (
-            <Button variant="white" onClick={() => { onSupplement(staff.id, shift.id); onClose(); }} className="px-4 py-2 whitespace-nowrap"><FontAwesomeIcon icon={faClock} fontSize={16} /> Bổ sung chấm công</Button>
-          ) : null}
-        </div>
+              ) : (
+                <>
+                  <Button variant="danger" onClick={() => { onCancelShift(staff.id, shift.id); onClose(); }} className="px-4 py-2 whitespace-nowrap"><FontAwesomeIcon icon={faTrashCan} fontSize={16} /> Hủy ca</Button>
+                  <Button onClick={() => { onCheckIn(staff.id, shift.id); onClose(); }} className="px-5 py-2 whitespace-nowrap"><FontAwesomeIcon icon={faUserCheck} fontSize={16} /> Chấm công</Button>
+                </>
+              )
+            ) : showEmployeeSupplement ? (
+              <Button variant="white" onClick={() => { onSupplement(staff.id, shift.id); onClose(); }} className="px-4 py-2 whitespace-nowrap"><FontAwesomeIcon icon={faClock} fontSize={16} /> Bổ sung chấm công</Button>
+            ) : null}
+          </div>
+        )
       }
     >
       <div className="flex flex-col gap-5">

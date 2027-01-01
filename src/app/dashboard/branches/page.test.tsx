@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import BranchesPage from "./page";
+import { buildMenuItems } from "@/lib/permissions";
 import type { Branch } from "@/types";
 
 const { apiGet, apiPut, apiDelete, currentUser } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPut: vi.fn(), apiDelete: vi.fn(), currentUser: { role: "admin", branchId: "" } }));
@@ -18,8 +19,7 @@ describe("Branch mutation IDs", () => {
     apiPut.mockReset().mockResolvedValue(branch);
     apiDelete.mockReset().mockResolvedValue({ ok: true });
   });
-  it("allows a Manager to create and edit their own branch", async () => {
-    currentUser.role = "manager"; currentUser.branchId = branch.id;
+  it("allows an Admin to create and edit a branch", async () => {
     render(<BranchesPage />);
     fireEvent.click(await screen.findByRole("button", { name: /Thêm chi nhánh mới/ }));
     expect(screen.getByRole("button", { name: "Tạo" })).toBeEnabled();
@@ -29,14 +29,15 @@ describe("Branch mutation IDs", () => {
     expect(apiGet).toHaveBeenCalledWith(`/api/branches/${branch.id}/manager-candidates`);
     expect(apiGet).not.toHaveBeenCalledWith("/api/employees");
   });
-  it("keeps another branch read-only for a Manager", async () => {
-    currentUser.role = "manager"; currentUser.branchId = "another";
+  it("hides Branches from managers and denies direct access", () => {
+    currentUser.role = "manager";
+    currentUser.branchId = branch.id;
+    expect(buildMenuItems("manager").flatMap(group => group.items).map(item => item.href))
+      .not.toContain("/dashboard/branches");
+
     render(<BranchesPage />);
-    fireEvent.click(await screen.findByRole("button", { name: branch.name }));
-    await screen.findAllByRole("button", { name: "Đóng" });
-    expect(screen.queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Xóa" })).not.toBeInTheDocument();
-    expect(apiGet).not.toHaveBeenCalledWith(`/api/branches/${branch.id}/manager-candidates`);
+    expect(screen.getByRole("heading", { name: "Không có quyền truy cập" })).toBeInTheDocument();
+    expect(apiGet).not.toHaveBeenCalled();
   });
   it("updates the branch using its UUID in the route", async () => {
     render(<BranchesPage />);

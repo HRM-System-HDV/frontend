@@ -10,7 +10,6 @@ import { toInputDate } from "@/lib/utils";
 import type { Regulation, RegulationStatus, RegulationCategory, Branch } from "@/types";
 
 export interface RegulationFormInput {
-  regulationCode: string;
   title: string;
   category: RegulationCategory;
   summary: string;
@@ -33,7 +32,6 @@ interface Props {
 export default function RegulationFormModal({ initial, onClose, onSave, saving }: Props) {
   const { role, branchId } = useCurrentUser();
   const isAdmin = role === "admin";
-  const [formCode, setFormCode] = useState(initial?.regulationCode || "");
   const [formTitle, setFormTitle] = useState(initial?.title ?? "");
   const [formCategory, setFormCategory] = useState<RegulationCategory>(initial?.category ?? "Nội quy lao động");
   const [formSummary, setFormSummary] = useState(initial?.summary ?? "");
@@ -54,8 +52,8 @@ export default function RegulationFormModal({ initial, onClose, onSave, saving }
   }, []);
 
   const handleSave = () => {
-    if (!formCode.trim() || !formTitle.trim() || !formContent.trim()) {
-      alert("Vui lòng nhập mã, tiêu đề và nội dung quy định.");
+    if (!formTitle.trim() || !formContent.trim()) {
+      alert("Vui lòng nhập tiêu đề và nội dung quy định.");
       return;
     }
     if (formExpiryDate && formExpiryDate < formEffectiveDate) {
@@ -63,7 +61,6 @@ export default function RegulationFormModal({ initial, onClose, onSave, saving }
       return;
     }
     onSave({
-      regulationCode: formCode.trim(),
       title: formTitle.trim(),
       category: formCategory,
       summary: formSummary.trim(),
@@ -95,9 +92,6 @@ export default function RegulationFormModal({ initial, onClose, onSave, saving }
       }
     >
       <div className="text-sm">
-        <Field label="Mã quy định" required className="mb-4">
-          <Input value={formCode} onChange={e => setFormCode(e.target.value)} disabled={saving} placeholder="VD: QD-001" />
-        </Field>
         {/* 1. Tiêu đề quy định */}
         <Field label="Tiêu đề quy định" required className="mb-4">
           <Input
@@ -108,7 +102,6 @@ export default function RegulationFormModal({ initial, onClose, onSave, saving }
           />
         </Field>
 
-        {/* 2. Hàng 2 cột: Danh mục quy định & Phạm vi áp dụng */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <Field label="Danh mục quy định" className="mb-0">
             <Select
@@ -141,10 +134,7 @@ export default function RegulationFormModal({ initial, onClose, onSave, saving }
               </Select>
             </Field>
           )}
-        </div>
 
-        {/* 3. Hàng 2 cột phụ: Trạng thái & Ngày bắt đầu hiệu lực */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <Field label="Trạng thái" className="mb-0">
             <Select
               value={formStatus}
@@ -166,18 +156,19 @@ export default function RegulationFormModal({ initial, onClose, onSave, saving }
               disabled={saving}
             />
           </Field>
-        </div>
 
-        <Field label="Ngày hết hiệu lực (không bắt buộc)" className="mb-4">
-          <Input
-            type="date"
-            aria-label="Ngày hết hiệu lực"
-            value={formExpiryDate}
-            min={formEffectiveDate}
-            onChange={e => setFormExpiryDate(e.target.value)}
-            disabled={saving}
-          />
-        </Field>
+          <Field label="Ngày hết hiệu lực (không bắt buộc)" className={isAdmin ? "mb-0 md:col-span-2" : "mb-0"}>
+            <Input
+              type="date"
+              aria-label="Ngày hết hiệu lực"
+              value={formExpiryDate}
+              min={formEffectiveDate}
+              onChange={e => setFormExpiryDate(e.target.value)}
+              disabled={saving}
+            />
+          </Field>
+
+        </div>
 
         {/* 4. Tóm tắt nội dung */}
         <Field label="Tóm tắt ngắn (hiển thị trên danh sách thẻ)" className="mb-4">

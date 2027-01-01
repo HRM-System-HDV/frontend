@@ -71,7 +71,6 @@ const MANAGER_MENU: SidebarItem[] = [
   menu("Tổng quan", "/dashboard", faChartPie),
   menu("Nhân sự", "/dashboard/employees", faUsers),
   menu("Cơ cấu Phòng ban", "/dashboard/departments", faSitemap),
-  menu("Chi nhánh", "/dashboard/branches", faStore),
   menu("Ca làm việc", "/dashboard/shifts", faCalendarWeek),
   menu("Giao việc & Nhiệm vụ", "/dashboard/tasks", faClipboardList),
   menu("Yêu cầu", "/dashboard/requests", faArrowRightArrowLeft),

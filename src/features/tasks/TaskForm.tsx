@@ -83,7 +83,7 @@ export default function CreateTaskModal({
         </div>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
           <label className="block text-sm font-semibold text-gray-800 mb-1">
             Tiêu đề công việc <span className="text-red-500">*</span>
@@ -98,52 +98,50 @@ export default function CreateTaskModal({
           />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-semibold text-gray-800 mb-1">
-              Mức độ ưu tiên
-            </label>
-            <select
-              value={priority}
-              onChange={(e) => setPriority(e.target.value as TaskPriority)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-primary"
-            >
-              <option value="normal">Bình thường</option>
-              <option value="high">Quan trọng</option>
-              <option value="urgent">Khẩn cấp</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-gray-800 mb-1">
-              Người thực hiện (Nhân sự) <span className="text-red-500">*</span>
-            </label>
-            <select
-              value={assignedToEmail}
-              onChange={(e) => setAssignedToEmail(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-primary"
-            >
-              {employees.map((emp) => (
-                <option key={emp.id} value={emp.email}>
-                  {emp.name} ({emp.branchId ? `${emp.role} - ${emp.branchId}` : emp.role})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-gray-800 mb-1">
-              Hạn chót hoàn thành (Deadline) <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="datetime-local"
-              required
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-primary focus:border-transparent"
-            />
-          </div>
+        <div>
+          <label className="block text-sm font-semibold text-gray-800 mb-1">
+            Người thực hiện (Nhân sự) <span className="text-red-500">*</span>
+          </label>
+          <select
+            value={assignedToEmail}
+            onChange={(e) => setAssignedToEmail(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-primary"
+          >
+            {employees.map((emp) => (
+              <option key={emp.id} value={emp.email}>
+                {emp.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-semibold text-gray-800 mb-1">
+            Mức độ ưu tiên
+          </label>
+          <select
+            value={priority}
+            onChange={(e) => setPriority(e.target.value as TaskPriority)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-primary"
+          >
+            <option value="normal">Bình thường</option>
+            <option value="high">Quan trọng</option>
+            <option value="urgent">Khẩn cấp</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-semibold text-gray-800 mb-1">
+            Hạn chót hoàn thành (Deadline) <span className="text-red-500">*</span>
+          </label>
+          <input
+            type="datetime-local"
+            required
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-primary focus:border-transparent"
+          />
         </div>
 
-        <div className="bg-red-50/70 border border-red-200 rounded-lg p-3 flex items-start gap-3">
+        <div className="md:col-span-2 bg-red-50/70 border border-red-200 rounded-lg p-3 flex items-start gap-3">
           <input
             id="requirePhotoCheck"
             type="checkbox"
@@ -161,7 +159,7 @@ export default function CreateTaskModal({
           </label>
         </div>
 
-        <div>
+        <div className="md:col-span-2">
           <label className="block text-sm font-semibold text-gray-800 mb-1">
             Mô tả chi tiết / Hướng dẫn thực hiện
           </label>

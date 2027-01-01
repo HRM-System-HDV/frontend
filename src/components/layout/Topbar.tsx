@@ -49,7 +49,7 @@ export default function Topbar({
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [notifOpen]);
 
   const handleMarkRead = async (id: string) => {
     try {

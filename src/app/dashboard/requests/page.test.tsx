@@ -96,6 +96,16 @@ describe("Requests page — quyền duyệt theo chế độ đổi ca", () => {
     expect(screen.getByRole("button", { name: "Từ chối" })).toBeInTheDocument();
   });
 
+  it("shows both shift schedules in the list and in request details", async () => {
+    await renderWithRequest({
+      sourceShiftId: "source",
+      targetShiftId: "target",
+      sourceShift: { date: "2026-12-29", start: "08:00", end: "12:00" },
+      targetShift: { date: "2026-12-30", start: "13:00", end: "17:00" },
+    });
+    expect(screen.getAllByText("29/12/2026 08:00–12:00 → 30/12/2026 13:00–17:00")).toHaveLength(2);
+  });
+
   it("approves through the existing endpoint when the control is rendered", async () => {
     currentUser.role = "admin";
     const row = await renderWithRequest({ shiftSwapMode: "mutual_acceptance" });

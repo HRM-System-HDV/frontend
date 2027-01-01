@@ -3,7 +3,7 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faLock } from "@fortawesome/free-solid-svg-icons";
 import Button from "@/components/ui/Button";
-import Badge from "@/components/ui/Badge";
+import { StatusBadge } from "@/components/ui/Badge";
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { Field, Input } from "@/components/ui/Form";
@@ -89,11 +89,18 @@ export function ConfirmClosePayslipDialog({ payslip, onConfirm, onCancel }: Conf
 interface DetailProps {
   payslip: Payslip | null;
   onClose: () => void;
+  onReopen?: () => void;
+  reopening?: boolean;
 }
 
-export function PayslipDetailModal({ payslip, onClose }: DetailProps) {
+export function PayslipDetailModal({ payslip, onClose, onReopen, reopening }: DetailProps) {
   return (
-    <Modal open={!!payslip} onClose={onClose} title={`Phiếu lương chi tiết — ${payslip?.employee ?? ""}`} size="lg" footer={<Button variant="white" onClick={onClose}>Đóng</Button>}>
+    <Modal open={!!payslip} onClose={onClose} title={`Phiếu lương chi tiết — ${payslip?.employee ?? ""}`} size="lg" footer={
+      <div className="flex justify-end gap-2">
+        <Button variant="white" onClick={onClose} disabled={reopening}>Đóng</Button>
+        {onReopen && <Button onClick={onReopen} disabled={reopening}>{reopening ? "Đang hủy chốt..." : "Hủy chốt"}</Button>}
+      </div>
+    }>
       {payslip && (
         <div className="p-4 border border-gray-200 rounded-xl bg-white space-y-4">
           <div className="text-center pb-3 border-b border-gray-200">
@@ -101,8 +108,14 @@ export function PayslipDetailModal({ payslip, onClose }: DetailProps) {
           </div>
           <div className="grid grid-cols-2 gap-2 text-sm">
             <div><span className="text-gray-500">Họ và tên:</span> <strong className="text-gray-800">{payslip.employee}</strong></div>
-            <div><span className="text-gray-500">Số công thực tế:</span> <strong className="text-gray-800">{payslip.days} ngày</strong></div>
-            <div><span className="text-gray-500">Trạng thái:</span> <Badge tone="success">Đã chốt lương</Badge></div>
+            <div>
+              <span className="text-gray-500">Số ca tính lương:</span>{" "}
+              <strong className="text-gray-800">{payslip.workedShifts == null ? "Chưa có thông tin" : `${payslip.workedShifts} ca`}</strong>
+            </div>
+            {payslip.workedHours != null && (
+              <div><span className="text-gray-500">Giờ công:</span> <strong className="text-gray-800">{payslip.workedHours.toLocaleString("vi-VN")} giờ</strong></div>
+            )}
+            <div><span className="text-gray-500">Trạng thái:</span> <StatusBadge status={payslip.status} /></div>
           </div>
           <div className="border-t border-b border-dashed border-gray-300 py-3 space-y-2 text-sm">
             <div className="flex justify-between"><span className="text-gray-600">Lương cơ bản:</span><span className="font-medium text-gray-800">{formatVND(payslip.baseSalary ?? payslip.salary ?? 0)}</span></div>

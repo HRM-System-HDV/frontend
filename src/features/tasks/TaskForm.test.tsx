@@ -10,6 +10,7 @@ describe("task deadlines and proof metadata", () => {
     const onCreated = vi.fn();
     const employee = { id: "employee-1", email: "nv@example.test", name: "Nhân viên A", branchId: "branch-1" } as Employee;
     render(<CreateTaskModal open onClose={vi.fn()} employees={[employee]} currentBranch="branch-1" currentUserName="Quản lý" onCreated={onCreated} />);
+    expect(screen.getByRole("option", { name: "Nhân viên A" })).toBeInTheDocument();
     expect(screen.queryByText("Phân loại nguồn việc")).not.toBeInTheDocument();
     expect(screen.queryByText("Ca làm việc áp dụng")).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText(/Kiểm tra nhiệt độ/), { target: { value: "Kiểm kho" } });
