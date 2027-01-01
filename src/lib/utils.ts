@@ -156,18 +156,26 @@ export function getTodayVN(): string {
   return `${d}/${m}/${y}`;
 }
 
+const vietnamDateTime = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
+/** Mốc có múi giờ từ Work -> giờ Việt Nam dùng cho datetime-local. */
+export function toAttendanceInput(value?: string | Date | null): string {
+  if (!value) return "";
+  const instant = new Date(value);
+  return Number.isNaN(instant.getTime()) ? "" : vietnamDateTime.format(instant).replace(" ", "T");
+}
+
 /** Format giờ "HH:mm" từ nhiều dạng đầu vào (Date, ISO datetime, DD/MM/YYYY HH:mm, "HH:mm").
  *  Trả về "HH:mm" chuẩn; giá trị rỗng/invalid -> "" (gọi site tự fallback "—"). */
 export function toHHmm(value?: string | Date | null): string {
   if (value === undefined || value === null) return "";
-  if (value instanceof Date) {
-    if (isNaN(value.getTime())) return "";
-    const hh = String(value.getHours()).padStart(2, "0");
-    const mi = String(value.getMinutes()).padStart(2, "0");
-    return `${hh}:${mi}`;
-  }
+  if (value instanceof Date) return toAttendanceInput(value).slice(11);
   const str = String(value).trim();
   if (!str) return "";
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(str)) return toAttendanceInput(str).slice(11);
   const hm = str.match(/^(\d{1,2}):(\d{2})$/);
   if (hm) return `${String(hm[1]).padStart(2, "0")}:${hm[2]}`;
   const isoTime = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})/);

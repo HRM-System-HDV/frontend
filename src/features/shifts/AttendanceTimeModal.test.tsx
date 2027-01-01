@@ -5,6 +5,20 @@ import AttendanceTimeModal from "./AttendanceTimeModal";
 const base = { open: true, shiftLabel: "Nguyễn Văn A · 12/11/2026 · 07:00-15:00", saving: false, onClose: vi.fn() };
 
 describe("AttendanceTimeModal", () => {
+  it("shows Vietnam local times across midnight and round-trips a UTC timestamp", () => {
+    const onSubmit = vi.fn();
+    render(<AttendanceTimeModal {...base} initialCheckIn="2026-01-10T15:00:00Z" initialCheckOut="2026-01-10T23:00:00Z" onSubmit={onSubmit} />);
+    expect(screen.getByDisplayValue("2026-01-10T22:00")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("2026-01-11T06:00")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Lưu giờ chấm công" }));
+    expect(onSubmit).toHaveBeenCalledWith({ checkIn: "2026-01-10T15:00:00.000Z", checkOut: "2026-01-10T23:00:00.000Z" });
+  });
+
+  it("warns about a zero-duration entry before saving", () => {
+    render(<AttendanceTimeModal {...base} initialCheckIn="2026-01-10T02:00:00Z" initialCheckOut="2026-01-10T09:00:00+07:00" onSubmit={vi.fn()} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("cần đối soát");
+  });
+
   it("sends both moments as timezone-aware ISO, which is all saveAttendance accepts", () => {
     const onSubmit = vi.fn();
     render(

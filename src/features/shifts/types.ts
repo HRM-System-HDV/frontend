@@ -56,7 +56,8 @@ export interface WorkShift {
    *  còn PUT /api/attendance/:shiftId cần giá trị đầy đủ để nạp lại form giờ. */
   rawCheckIn?: string | null;
   rawCheckOut?: string | null;
-  status: "Đúng giờ" | "Trễ" | "Về sớm" | "Chưa chấm công" | "Quên chấm công";
+  status: "Đúng giờ" | "Trễ" | "Về sớm" | "Trễ và về sớm" | "Chưa chấm công" | "Quên chấm công"
+    | "Đang trong ca" | "Thiếu giờ ra" | "Cần đối soát";
 }
 
 export interface WeeklyRegistration {

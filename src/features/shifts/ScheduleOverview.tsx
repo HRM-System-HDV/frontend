@@ -2,12 +2,11 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCalendar, faCheck, faChevronDown, faChevronLeft, faChevronRight, faChevronUp, faCircleExclamation, faClock, faCloudSun, faFilter, faMagnifyingGlass, faMoon, faPhone, faStore, faSun, faUserCheck, faUserPlus, faUsers } from "@fortawesome/free-solid-svg-icons";
-import Badge from "@/components/ui/Badge";
+import { faCalendar, faCheck, faChevronDown, faChevronLeft, faChevronRight, faChevronUp, faClock, faCloudSun, faFilter, faMagnifyingGlass, faMoon, faPhone, faStore, faSun, faUserCheck, faUserPlus, faUsers } from "@fortawesome/free-solid-svg-icons";
+import Badge, { StatusBadge } from "@/components/ui/Badge";
 import StaffShiftDetailModal from "./ShiftDetail";
 import { useLocalStorageState } from "@/hooks/useLocalStorage";
 import { apiGet } from "@/lib/api";
-import { configQuery } from "./attendanceConfig";
 import { formatDate, parseDate } from "@/lib/utils";
 import type { Branch } from "@/types";
 import type { ShiftTemplate, WorkShift, WeeklyRegistration } from "./types";
@@ -25,6 +24,7 @@ export interface StaffInShift {
   avatarLetter: string;
   phone: string;
   checkInStatus: "checked_in" | "in_progress" | "not_yet";
+  attendanceStatus: WorkShift["status"];
   checkInTime?: string;
   checkOutTime?: string;
 }
@@ -139,21 +139,10 @@ export default function GeneralScheduleSection({
   const [staffOverrides, setStaffOverrides] = useState<Record<string, { checkInStatus: StaffInShift["checkInStatus"]; checkInTime?: string; checkOutTime?: string }>>({});
   const [canceledIds, setCanceledIds] = useState<Set<string>>(new Set());
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [gracePeriodMinutes, setGracePeriodMinutes] = useState<number>(5);
 
   useEffect(() => {
     apiGet<Branch[]>("/api/branches").then((d) => setBranches(d || [])).catch(() => {});
   }, []);
-
-  // Cấu hình ân hạn lưu theo chi nhánh: xem chi nhánh nào lấy cấu hình chi nhánh đó
-  // ("all" với admin = mặc định hệ thống; manager/staff được BE suy ra chi nhánh mình).
-  useEffect(() => {
-    const query = selectedBranch && selectedBranch !== "all" ? configQuery(selectedBranch) : "";
-    apiGet<any>(`/api/attendance/config${query}`).then((cfg) => {
-      const g = cfg?.gracePeriodMinutes ?? cfg?.data?.gracePeriodMinutes;
-      if (typeof g === "number") setGracePeriodMinutes(g);
-    }).catch(() => {});
-  }, [selectedBranch]);
 
   // Tính toán các ngày trong tuần được chọn (tuần hiện tại thật + offset)
   const weekDays = useMemo(() => {
@@ -214,7 +203,8 @@ export default function GeneralScheduleSection({
       branchId: ws.branchId,
       avatarLetter: (ws.employee || "?").charAt(0).toUpperCase(),
       phone: ws.phone || "",
-      checkInStatus: ws.checkIn && ws.checkIn !== "—" ? "checked_in" : "not_yet",
+      attendanceStatus: ws.status,
+      checkInStatus: ws.status === "Đang trong ca" ? "in_progress" : ws.checkIn !== "—" ? "checked_in" : "not_yet",
       checkInTime: ws.checkIn !== "—" ? ws.checkIn : undefined,
       checkOutTime: ws.checkOut !== "—" ? ws.checkOut : undefined,
     });
@@ -289,6 +279,7 @@ export default function GeneralScheduleSection({
           avatarLetter: (r.employeeName || "?").charAt(0).toUpperCase(),
           phone: "",
           checkInStatus: "not_yet",
+          attendanceStatus: "Chưa chấm công",
         }));
 
       // Nếu ở chế độ đăng ký ca: CHỈ hiển thị nhân viên đã đăng ký ca này
@@ -710,59 +701,7 @@ export default function GeneralScheduleSection({
                                       Đã đăng ký ca
                                     </span>
                                   ) : (
-                                    <>
-                                      {staff.checkInStatus === "checked_in" && (() => {
-                                        const isLate = (() => {
-                                          if (!staff.checkInTime || !shift.timeRange) return false;
-                                          const startStr = shift.timeRange.split("-")[0]?.trim().split(" ")[0];
-                                          if (!startStr) return false;
-                                          const [sh, sm] = startStr.split(":").map(Number);
-                                          const [ch, cm] = staff.checkInTime.split(":").map(Number);
-                                          if ([sh, sm, ch, cm].some((n) => Number.isNaN(n))) return false;
-                                          return ch * 60 + cm - (sh * 60 + sm) > gracePeriodMinutes;
-                                        })();
-                                        return (
-                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${isLate ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"}`}>
-                                            <FontAwesomeIcon icon={faUserCheck} fontSize={12} />
-                                            {isLate ? "Trễ" : "Đúng giờ"}
-                                          </span>
-                                        );
-                                      })()}
-                                      {staff.checkInStatus === "in_progress" && (
-                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
-                                          Đang trong ca
-                                        </span>
-                                      )}
-                                      {staff.checkInStatus === "not_yet" && (() => {
-                                        const isForgot = (() => {
-                                          if (shift.status === "completed") return true;
-                                          const now = new Date();
-                                          const today = new Date();
-                                          today.setHours(0, 0, 0, 0);
-                                          const parsedDay = parseDate(currentDay.fullDate);
-                                          if (!parsedDay) return false;
-                                          const dayDate = new Date(parsedDay);
-                                          dayDate.setHours(0, 0, 0, 0);
-                                          if (dayDate.getTime() < today.getTime()) return true;
-                                          if (dayDate.getTime() > today.getTime()) return false;
-                                          // Hôm nay: nếu giờ hiện tại đã qua giờ bắt đầu ca mà chưa check-in -> Quên chấm công
-                                          const startStr = shift.timeRange.split("-")[0]?.trim().split(" ")[0];
-                                          if (!startStr) return false;
-                                          const [sh, sm] = startStr.split(":").map(Number);
-                                          if (Number.isNaN(sh) || Number.isNaN(sm)) return false;
-                                          const currentMin = now.getHours() * 60 + now.getMinutes();
-                                          const startMin = sh * 60 + sm;
-                                          return currentMin >= startMin;
-                                        })();
-                                        return (
-                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${isForgot ? "bg-red-50 text-red-700 border-red-200" : "bg-gray-100 text-gray-600 border-gray-200"}`}>
-                                            <FontAwesomeIcon icon={faCircleExclamation} fontSize={12} />
-                                            {isForgot ? "Quên chấm công" : "Chưa chấm công"}
-                                          </span>
-                                        );
-                                      })()}
-                                    </>
+                                    <StatusBadge status={staff.attendanceStatus} />
                                   )}
                                 </div>
                               </div>
@@ -782,7 +721,6 @@ export default function GeneralScheduleSection({
         mode={mode}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
-        gracePeriodMinutes={gracePeriodMinutes}
         staff={(() => {
           if (!detailStaff) return null;
           const found = dayShifts.flatMap((s) => s.staffList).find((s) => s.id === detailStaff.id);

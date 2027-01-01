@@ -52,7 +52,7 @@ export default function PayslipSection({
       header: "Công",
       render: (p) => (
         <span className="text-gray-600">
-          {p.days == null ? "Chưa có thông tin" : p.days > 0 ? `${p.days} ngày công` : "0 ngày công"}
+          {p.days == null ? "Chưa có thông tin" : `${p.days} ca`}
         </span>
       ),
     },

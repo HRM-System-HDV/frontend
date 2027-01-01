@@ -44,7 +44,7 @@ export async function exportPayslipsToExcel(slips: Payslip[], options: ExportOpt
     { key: "name", width: 28 },     // Họ và tên nhân viên
     { key: "branch", width: 20 },   // Chi nhánh
     { key: "month", width: 14 },    // Kỳ lương
-    { key: "days", width: 12 },     // Ngày công
+    { key: "days", width: 12 },     // Số ca
     { key: "salary", width: 22 },   // Lương cơ bản
     { key: "bonus", width: 20 },    // Tiền thưởng
     { key: "penalty", width: 20 },  // Khấu trừ / Phạt
@@ -105,7 +105,7 @@ export async function exportPayslipsToExcel(slips: Payslip[], options: ExportOpt
     "Họ và tên nhân viên",
     "Chi nhánh",
     "Kỳ lương",
-    "Ngày công",
+    "Số ca",
     "Lương cơ bản (VNĐ)",
     "Tiền thưởng (VNĐ)",
     "Khấu trừ / Phạt (VNĐ)",
@@ -173,7 +173,7 @@ export async function exportPayslipsToExcel(slips: Payslip[], options: ExportOpt
         // Căn giữa: STT, Mã phiếu, Kỳ lương, Trạng thái
         cell.alignment = { vertical: "middle", horizontal: "center" };
       } else if (colNumber === 6) {
-        // Căn giữa: Ngày công
+        // Căn giữa: Số ca
         cell.alignment = { vertical: "middle", horizontal: "center" };
         cell.numFmt = "0";
       } else if ([7, 8, 9, 10].includes(colNumber)) {

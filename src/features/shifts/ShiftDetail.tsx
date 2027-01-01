@@ -4,9 +4,9 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faCalendar, faClock, faPhone, faTrashCan, faUserCheck } from "@fortawesome/free-solid-svg-icons";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
-import Badge from "@/components/ui/Badge";
+import Badge, { StatusBadge } from "@/components/ui/Badge";
 import type { StaffInShift, GeneralShiftItem } from "./ScheduleOverview";
-import { formatDate, parseDate } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 
 interface Props {
   mode?: "schedule" | "registration";
@@ -23,7 +23,6 @@ interface Props {
   onSupplement: (staffId: string, shiftId: string) => void;
   isAdmin?: boolean;
   isOwnShift?: boolean;
-  gracePeriodMinutes?: number;
 }
 
 export default function StaffShiftDetailModal({
@@ -41,67 +40,14 @@ export default function StaffShiftDetailModal({
   onSupplement,
   isAdmin = true,
   isOwnShift = false,
-  gracePeriodMinutes = 5,
 }: Props) {
   if (!staff || !shift || !day) return null;
 
   const isCheckedIn = staff.checkInStatus === "checked_in";
   const isInProgress = staff.checkInStatus === "in_progress";
-  const isNotYet = staff.checkInStatus === "not_yet";
-
-  // Quên chấm công: Chưa chấm công mà ngày đã qua, HOẶC hôm nay đã qua giờ bắt đầu ca
-  const isForgot = (() => {
-    if (!isNotYet) return false;
-    if (shift.status === "completed") return true;
-    const now = new Date();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const parsedDay = parseDate(day.fullDate);
-    if (!parsedDay) return false;
-    const dayDate = new Date(parsedDay);
-    dayDate.setHours(0, 0, 0, 0);
-    if (dayDate.getTime() < today.getTime()) return true;
-    if (dayDate.getTime() > today.getTime()) return false;
-    // Hôm nay: kiểm tra đã qua giờ bắt đầu ca chưa
-    const startStr = shift.timeRange.split("-")[0]?.trim();
-    if (!startStr) return false;
-    const [sh, sm] = startStr.split(":").map(Number);
-    if (Number.isNaN(sh) || Number.isNaN(sm)) return false;
-    const currentMin = now.getHours() * 60 + now.getMinutes();
-    const startMin = sh * 60 + sm;
-    return currentMin >= startMin;
-  })();
-
-  const isLate = (() => {
-    if (!isCheckedIn || !staff.checkInTime || !shift.timeRange) return false;
-    const startStr = shift.timeRange.split("-")[0]?.trim();
-    if (!startStr) return false;
-    const [sh, sm] = startStr.split(":").map(Number);
-    const [ch, cm] = staff.checkInTime.split(":").map(Number);
-    if ([sh, sm, ch, cm].some((n) => Number.isNaN(n))) return false;
-    return ch * 60 + cm - (sh * 60 + sm) > gracePeriodMinutes;
-  })();
-
-  // Tự động tính toán giờ check-out thực tế nếu ca đã hoàn thành
-  const effectiveCheckOutTime = (() => {
-    if (staff.checkOutTime && staff.checkOutTime !== "—") return staff.checkOutTime;
-    if ((shift.status === "completed" || !day.isToday) && (isCheckedIn || staff.checkInTime)) {
-      const endStr = shift.timeRange.split("-")[1]?.trim();
-      return endStr ? `${endStr.split(":")[0]}:02` : "14:02";
-    }
-    return "—";
-  })();
-
-  const statusLabel = isCheckedIn ? (isLate ? "Trễ" : "Đúng giờ") : isInProgress ? "Đang trong ca" : isForgot ? "Quên chấm công" : "Chưa chấm công";
-  const statusTone = isCheckedIn ? (isLate ? "warning" as const : "success" as const) : isInProgress ? "primary" as const : isForgot ? "danger" as const : "gray" as const;
-
-  // Xác định quyền hiển thị nút - Admin/Manager vs Nhân viên
-  const isAdminView = isAdmin;
-  const isOwn = isOwnShift;
-  // Admin: Đúng giờ chỉ Hủy, còn lại Hủy+Chấm công (kể cả xem ca người khác)
-  // Nhân viên: chỉ được Bổ sung khi Trễ/Quên trên ca của chính mình, không được tự Hủy, không được thao tác ca người khác
-  const showAdminActions = isAdminView;
-  const showEmployeeSupplement = !isAdminView && isOwn && (isLate || isForgot);
+  const needsCorrection = isCheckedIn && staff.attendanceStatus !== "Đúng giờ";
+  const showEmployeeSupplement = !isAdmin && isOwnShift &&
+    (needsCorrection || staff.attendanceStatus === "Quên chấm công");
 
   return (
     <Modal
@@ -141,8 +87,8 @@ export default function StaffShiftDetailModal({
         ) : (
           <div className="flex flex-wrap items-center justify-end gap-2.5">
             <Button variant="white" onClick={onClose} className="px-5 py-2">Đóng</Button>
-            {showAdminActions ? (
-              isCheckedIn && !isLate ? (
+            {isAdmin ? (
+              isCheckedIn && !needsCorrection ? (
                 <Button variant="danger" onClick={() => { onCancelShift(staff.id, shift.id); onClose(); }} className="px-4 py-2 whitespace-nowrap"><FontAwesomeIcon icon={faTrashCan} fontSize={16} /> Hủy ca</Button>
               ) : (
                 <>
@@ -160,7 +106,7 @@ export default function StaffShiftDetailModal({
       <div className="flex flex-col gap-5">
         {/* Thông tin nhân viên */}
         <div className="flex items-start gap-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
-          <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm border ${isCheckedIn ? (isLate ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-emerald-50 text-emerald-700 border-emerald-200") : isInProgress ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-gray-100 text-gray-600 border-gray-200"}`}>
+          <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm border ${isCheckedIn ? (needsCorrection ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-emerald-50 text-emerald-700 border-emerald-200") : isInProgress ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-gray-100 text-gray-600 border-gray-200"}`}>
             {staff.avatarLetter}
           </div>
           <div className="flex-1 min-w-0">
@@ -174,7 +120,7 @@ export default function StaffShiftDetailModal({
               {mode === "registration" ? (
                 <Badge tone="primary">Đã đăng ký ca</Badge>
               ) : (
-                <Badge tone={statusTone}>{statusLabel}</Badge>
+                <StatusBadge status={staff.attendanceStatus} />
               )}
             </div>
           </div>
@@ -215,7 +161,7 @@ export default function StaffShiftDetailModal({
                 </div>
                 <div>
                   <div className="text-gray-400">Giờ check-out</div>
-                  <div className="font-mono font-semibold text-gray-800">{effectiveCheckOutTime}</div>
+                  <div className="font-mono font-semibold text-gray-800">{staff.checkOutTime || "—"}</div>
                 </div>
               </>
             )}

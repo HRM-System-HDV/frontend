@@ -26,7 +26,7 @@ describe("Branch mutation IDs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hủy" }));
     fireEvent.click(await screen.findByRole("button", { name: branch.name }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Lưu" })).toBeEnabled());
-    expect(apiGet).toHaveBeenCalledWith(`/api/branches/${branch.id}/manager-candidates`);
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith(`/api/branches/${branch.id}/manager-candidates`));
     expect(apiGet).not.toHaveBeenCalledWith("/api/employees");
   });
   it("hides Branches from managers and denies direct access", () => {
