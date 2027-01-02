@@ -14,7 +14,7 @@ import type { Department } from "@/types";
 
 interface Props {
   departments: Department[];
-  onEdit: (d: Department) => void;
+  onEdit?: (d: Department) => void;
 }
 
 export default function DepartmentList({
@@ -71,10 +71,9 @@ export default function DepartmentList({
         <StatusBadge status={d.status === "hoạt động" ? "Hoạt động" : "Bị khóa"} />
       ),
     },
-    // Quản lý cũng mở được "Chi tiết" phòng ban: backend cho quản lý ghi
-    // phòng ban (authorize.js: departments -> MANAGERS), ẩn nút ở đây khiến
-    // quản lý không sửa/khóa/xoá được phòng ban.
-    {
+  ];
+  if (onEdit) {
+    columns.push({
       key: "actions" as keyof Department,
       header: "Thao tác",
       render: (d: Department) => (
@@ -89,8 +88,8 @@ export default function DepartmentList({
           </button>
         </div>
       ),
-    },
-  ];
+    });
+  }
 
   return (
     <Card>

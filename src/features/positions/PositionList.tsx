@@ -13,7 +13,7 @@ import type { Department, Position } from "@/types";
 interface Props {
   positions: Position[];
   departments: Department[];
-  onEdit: (p: Position) => void;
+  onEdit?: (p: Position) => void;
 }
 
 export default function PositionList({ positions, departments, onEdit }: Props) {
@@ -67,7 +67,9 @@ export default function PositionList({ positions, departments, onEdit }: Props) 
       header: "Trạng thái",
       render: (p) => <StatusBadge status={p.status === "hoạt động" ? "Hoạt động" : "Bị khóa"} />,
     },
-    {
+  ];
+  if (onEdit) {
+    columns.push({
       key: "actions" as keyof Position,
       header: "Thao tác",
       render: (p) => (
@@ -79,8 +81,8 @@ export default function PositionList({ positions, departments, onEdit }: Props) 
           Chi tiết
         </button>
       ),
-    },
-  ];
+    });
+  }
 
   return (
     <Card>
