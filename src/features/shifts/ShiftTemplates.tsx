@@ -21,9 +21,9 @@ function getDuration(startTime: string, endTime: string) {
 
 interface Props {
   templates: ShiftTemplate[];
-  onAdd: () => void;
-  onEdit: (t: ShiftTemplate) => void;
-  onDelete: (id: string) => void;
+  onAdd?: () => void;
+  onEdit?: (t: ShiftTemplate) => void;
+  onDelete?: (id: string) => void;
 }
 
 export default function ShiftTemplateSection({ templates, onAdd, onEdit, onDelete }: Props) {
@@ -58,9 +58,9 @@ export default function ShiftTemplateSection({ templates, onAdd, onEdit, onDelet
       <Card>
         <CardHeader>
           <CardTitle>Khung giờ làm việc mẫu</CardTitle>
-          <Button variant="white" size="sm" onClick={onAdd}>
+          {onAdd && <Button variant="white" size="sm" onClick={onAdd}>
             <FontAwesomeIcon icon={faPlus} fontSize={16} /> Thêm khung ca
-          </Button>
+          </Button>}
         </CardHeader>
         <CardBody className="pt-2">
           <Table columns={columns} data={templates} rowKey={(t) => t.id} emptyMessage="Chưa có khung ca nào" />
@@ -75,7 +75,7 @@ export default function ShiftTemplateSection({ templates, onAdd, onEdit, onDelet
         size="md"
         footer={
           <div className="flex items-center justify-between w-full">
-            <Button
+            {onDelete && <Button
               variant="danger"
               size="sm"
               onClick={() => {
@@ -87,12 +87,12 @@ export default function ShiftTemplateSection({ templates, onAdd, onEdit, onDelet
             >
               <FontAwesomeIcon icon={faTrashCan} className="mr-1.5" />
               Xóa khung ca
-            </Button>
-            <div className="flex items-center gap-2">
+            </Button>}
+            <div className="ml-auto flex items-center gap-2">
               <Button variant="white" size="sm" onClick={() => setSelectedTemplate(null)}>
                 Đóng
               </Button>
-              <Button
+              {onEdit && <Button
                 size="sm"
                 onClick={() => {
                   if (selectedTemplate) {
@@ -103,7 +103,7 @@ export default function ShiftTemplateSection({ templates, onAdd, onEdit, onDelet
                 }}
               >
                 Sửa khung ca
-              </Button>
+              </Button>}
             </div>
           </div>
         }

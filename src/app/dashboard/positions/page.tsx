@@ -28,9 +28,7 @@ const normalizePosition = (p: Position): Position => ({
 
 export default function PositionsPage() {
   const { role } = useCurrentUser();
-  // Trang admin-only: organization-service chặn ghi danh mục vị trí bằng
-  // assertAdmin nên không có nhánh "manager chỉ đọc" ở đây. Manager và nhân viên
-  // vẫn chọn chức danh trực tiếp trên hồ sơ (GET /api/positions để mở).
+  const canWritePositions = role === "admin";
   const [positionList, setPositionList] = useState<Position[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
@@ -149,7 +147,7 @@ export default function PositionsPage() {
 
   if (!canAccessPath(role, "/dashboard/positions")) {
     return (
-      <NoAccessNotice description="Danh mục vị trí chỉ dành cho Quản trị viên. Quản lý và nhân viên chọn chức danh trực tiếp trên hồ sơ nhân sự." />
+      <NoAccessNotice description="Danh mục vị trí dành cho Quản trị viên và Quản lý chi nhánh." />
     );
   }
 
@@ -177,7 +175,7 @@ export default function PositionsPage() {
       <DetailLoadStatus loading={detail.loading} error={detail.error} />
       <PageHeader
         breadcrumb={[{ label: "HRM", href: "#" }, { label: "Vị trí" }]}
-        actions={
+        actions={canWritePositions ? (
           <Button
             onClick={() => {
               setEditing(null);
@@ -187,7 +185,7 @@ export default function PositionsPage() {
           >
             <FontAwesomeIcon icon={faPlus} fontSize={18} /> Thêm vị trí mới
           </Button>
-        }
+        ) : undefined}
       />
 
       {error && !loading && (
@@ -218,16 +216,16 @@ export default function PositionsPage() {
         <PositionList
           positions={positionList}
           departments={departments}
-          onEdit={(p) => {
+          onEdit={canWritePositions ? (p) => {
             void detail.loadDetail<Position>(`/api/positions/${encodeURIComponent(p.id)}`, (row) => {
               setEditing(normalizePosition(row));
               setModalOpen(true);
             });
-          }}
+          } : undefined}
         />
       )}
 
-      {modalOpen && (
+      {canWritePositions && modalOpen && (
         <PositionModal
           key={editing?.id ?? "new"}
           open={modalOpen}

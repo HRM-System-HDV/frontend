@@ -36,6 +36,7 @@ describe("Employee page contract", () => {
   });
   it("creates with salary and catalog IDs, then assigns role via account API", async () => {
     await openCreate();
+    expect(screen.getByRole("option", { name: "Nhân viên", selected: true })).toBeInTheDocument();
     selectOption("Quản lý Chi nhánh", "manager");
     fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
     await waitFor(() => expect(apiPut).toHaveBeenCalledWith("/api/auth/users/account", { systemRole: "manager" }));
@@ -65,10 +66,17 @@ describe("Employee page contract", () => {
   });
   it("Manager never loads or updates privileged account APIs", async () => {
     currentUser.role = "manager"; await openCreate();
-    expect(screen.getByRole("option", { name: "Quản trị viên" }).parentElement).toBeDisabled();
+    expect(screen.queryByText("Cấp vai trò hệ thống")).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Quản trị viên" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
-    await waitFor(() => expect(apiPost).toHaveBeenCalled());
+    await screen.findByText("Tạo nhân viên mới thành công!");
+    expect(apiPost.mock.calls[0][1]).not.toHaveProperty("systemRole");
     expect(apiGet).not.toHaveBeenCalledWith("/api/auth/users"); expect(apiPut).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: employee.name }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa" }));
+    fireEvent.click(screen.getByRole("button", { name: /2. Công tác/ }));
+    expect(screen.queryByText("Cấp vai trò hệ thống")).not.toBeInTheDocument();
+    expect(screen.getByText("Trạng thái tài khoản")).toBeInTheDocument();
   });
   it("shows resignation status/date from BE and hides disable/resign actions", async () => {
     apiGet.mockImplementation(async (path: string) => path === "/api/employees" ? [{ ...employee, status: "nghỉ việc", resignedAt: "13/11/2026" }] : path === "/api/employees/employee" ? { ...employee, status: "nghỉ việc", resignedAt: "13/11/2026" } : []);

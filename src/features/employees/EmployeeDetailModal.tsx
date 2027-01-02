@@ -66,11 +66,6 @@ const COMMON_BANKS = [
 
 type DetailTab = "profile" | "job" | "salary" | "cccd";
 
-// Lời giải thích thống nhất cho nhóm trường chỉ admin mới ghi được
-// (systemRole / branchId / email).
-const ADMIN_ONLY_FIELD_HINT =
-  "Chỉ Quản trị viên mới được thay đổi thông tin này, hệ thống đang khóa lại cho bạn.";
-
 export default function EmployeeDetailModal({
   open,
   onClose,
@@ -520,7 +515,7 @@ export default function EmployeeDetailModal({
                   <span className="flex items-center gap-1.5">
                     <strong className="text-gray-700">Mã NV:</strong>
                     <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-gray-800 font-semibold">
-                      {employee.id}
+                      {employee.employeeCode || "Chưa có mã"}
                     </span>
                   </span>
                   <span>•</span>
@@ -743,7 +738,7 @@ export default function EmployeeDetailModal({
                       placeholder="0912345678"
                     />
                   </Field>
-                  <Field label="Email công việc" required hint={isAdmin ? undefined : ADMIN_ONLY_FIELD_HINT}>
+                  <Field label="Email công việc" required>
                     <Input
                       type="email"
                       value={email}
@@ -804,10 +799,6 @@ export default function EmployeeDetailModal({
 
                   <div className="space-y-3 text-sm">
                     <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
-                      <span className="text-gray-500 text-xs">Mã nhân viên (ID):</span>
-                      <span className="font-mono font-bold text-gray-900 text-xs">{employee.employeeCode || employee.id}</span>
-                    </div>
-                    <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
                       <span className="text-gray-500 text-xs">Chi nhánh làm việc:</span>
                       <span className="font-semibold text-primary text-xs">
                         {getBranchDisplayName(employee.branchId)}
@@ -833,18 +824,17 @@ export default function EmployeeDetailModal({
                       <FontAwesomeIcon icon={faShieldHalved} />
                     </div>
                     <div>
-                      <h4 className="font-bold text-gray-900 text-sm">Phân quyền & Trạng thái</h4>
-                      <p className="text-xs text-gray-500">Phạm vi thao tác trên cổng thông tin</p>
+                      <h4 className="font-bold text-gray-900 text-sm">{isAdmin ? "Phân quyền & Trạng thái" : "Trạng thái"}</h4>
                     </div>
                   </div>
 
                   <div className="space-y-3 text-sm">
-                    <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
+                    {isAdmin && <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
                       <span className="text-gray-500 text-xs">Cấp vai trò:</span>
                       <span className="font-bold text-purple-700 text-xs">
                         {getSystemRoleLabel(employee.systemRole)}
                       </span>
-                    </div>
+                    </div>}
                     <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
                       <span className="text-gray-500 text-xs">Trạng thái hoạt động:</span>
                       <StatusBadge status={employee.status} />
@@ -906,20 +896,21 @@ export default function EmployeeDetailModal({
 
                 <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
                   <h5 className="text-xs font-bold uppercase tracking-wider text-purple-700 flex items-center gap-2">
-                    <FontAwesomeIcon icon={faShieldHalved} /> Quyền hạn & Trạng thái
+                    <FontAwesomeIcon icon={faShieldHalved} /> {isAdmin ? "Quyền hạn & Trạng thái" : "Trạng thái"}
                   </h5>
-                  <Field label="Cấp vai trò hệ thống" required hint={isAdmin ? undefined : ADMIN_ONLY_FIELD_HINT}>
-                    <Select
-                      value={systemRole}
-                      onChange={(e) => setSystemRole(e.target.value as UserRole)}
-                      disabled={!isAdmin}
-                    >
-                      <option value="" disabled>— Chưa có thông tin quyền —</option>
-                      <option value="staff">Nhân viên</option>
-                      <option value="manager">Quản lý Chi nhánh</option>
-                      <option value="admin">Quản trị viên</option>
-                    </Select>
-                  </Field>
+                  {isAdmin && (
+                    <Field label="Cấp vai trò hệ thống" required>
+                      <Select
+                        value={systemRole}
+                        onChange={(e) => setSystemRole(e.target.value as UserRole)}
+                      >
+                        <option value="" disabled>— Chưa có thông tin quyền —</option>
+                        <option value="staff">Nhân viên</option>
+                        <option value="manager">Quản lý Chi nhánh</option>
+                        <option value="admin">Quản trị viên</option>
+                      </Select>
+                    </Field>
+                  )}
 
                   <Field label="Trạng thái tài khoản" required>
                     <Select

@@ -9,6 +9,21 @@ import DepartmentList from "./DepartmentList";
 vi.mock("@/lib/api", () => ({ apiGet: vi.fn().mockResolvedValue([]) }));
 
 describe("DepartmentModal component", () => {
+  it("lets the user select a manager when creating a department", async () => {
+    vi.mocked(apiGet).mockResolvedValueOnce([{ id: "available-employee", name: "Nhân viên chưa có phòng ban" }]);
+    const onSave = vi.fn();
+    render(<DepartmentModal open onClose={vi.fn()} department={null} onSave={onSave} />);
+
+    const option = await screen.findByRole("option", { name: "Nhân viên chưa có phòng ban" });
+    expect(apiGet).toHaveBeenCalledWith("/api/departments/manager-candidates");
+    await waitFor(() => expect(option.parentElement).not.toBeDisabled());
+    fireEvent.change(option.parentElement!, { target: { value: "available-employee" } });
+    fireEvent.change(screen.getByPlaceholderText("Nhập tên phòng ban..."), { target: { value: "Vận hành" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tạo phòng ban" }));
+
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: "Vận hành", managerId: "available-employee" }));
+  });
+
   it("uses department candidates across branches and saves the selected employee ID", async () => {
     vi.mocked(apiGet).mockResolvedValueOnce([{ id: "outside-employee", name: "Nhân viên chi nhánh khác" }]);
     const onSave = vi.fn();
@@ -27,7 +42,12 @@ describe("DepartmentModal component", () => {
     expect(screen.getByText("7")).toBeInTheDocument();
     expect(screen.getByText("Người phụ trách")).toBeInTheDocument();
   });
-  it("renders creation title when department is null", () => {
+  it("shows departments without action controls in read-only mode", () => {
+    render(<DepartmentList departments={[{ id: "dept-1", name: "IT", manager: "", status: "hoạt động" }]} />);
+    expect(screen.getByText("IT")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chi tiết" })).not.toBeInTheDocument();
+  });
+  it("renders creation title when department is null", async () => {
     render(
       <DepartmentModal
         open={true}
@@ -37,6 +57,7 @@ describe("DepartmentModal component", () => {
       />
     );
     expect(screen.getByText("Thêm phòng ban mới")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole("combobox")[0]).toBeEnabled());
   });
 
   it("renders edit title and populates fields when department is provided", async () => {
@@ -62,7 +83,7 @@ describe("DepartmentModal component", () => {
     await waitFor(() => expect(screen.getAllByRole("combobox")[0]).not.toBeDisabled());
   });
 
-  it("does not call onSave if name is empty", () => {
+  it("does not call onSave if name is empty", async () => {
     const onSave = vi.fn();
     render(
       <DepartmentModal
@@ -77,9 +98,10 @@ describe("DepartmentModal component", () => {
     fireEvent.click(createButton);
 
     expect(onSave).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getAllByRole("combobox")[0]).toBeEnabled());
   });
 
-  it("creates a department using its name and default values", () => {
+  it("creates a department using its name and default values", async () => {
     const onSave = vi.fn();
     render(
       <DepartmentModal
@@ -102,5 +124,6 @@ describe("DepartmentModal component", () => {
       managerId: null,
       status: "hoạt động",
     });
+    await waitFor(() => expect(screen.getAllByRole("combobox")[0]).toBeEnabled());
   });
 });

@@ -20,9 +20,7 @@ import { canAccessPath, NoAccessNotice } from "@/lib/permissions";
 
 export default function DepartmentsPage() {
   const { role } = useCurrentUser();
-  // Ghi phòng ban (WRITE /api/departments) là nghiệp vụ vận hành: manager +
-  // admin làm được, nhân viên không thấy control nào.
-  const canWriteDepartments = role !== "staff";
+  const canWriteDepartments = role === "admin";
 
   const [deptList, setDeptList] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
@@ -216,16 +214,16 @@ export default function DepartmentsPage() {
       ) : (
         <DepartmentList
           departments={deptList}
-          onEdit={(d) => {
-            if (canWriteDepartments) void detail.loadDetail<Department>(`/api/departments/${encodeURIComponent(d.id)}`, (row) => {
+          onEdit={canWriteDepartments ? (d) => {
+            void detail.loadDetail<Department>(`/api/departments/${encodeURIComponent(d.id)}`, (row) => {
               setEditing(row);
               setModalOpen(true);
             });
-          }}
+          } : undefined}
         />
       )}
 
-      {modalOpen && (
+      {canWriteDepartments && modalOpen && (
         <DepartmentModal
           key={editing?.id ?? "new"}
           open={modalOpen}
