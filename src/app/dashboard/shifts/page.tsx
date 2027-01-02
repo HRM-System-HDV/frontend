@@ -312,6 +312,7 @@ function mapToRegistrationRecords(
 export default function ShiftsPage() {
   const { role, branchId } = useCurrentUser();
   const isManager = role === "manager";
+  const canWriteTemplates = role === "admin";
   const managerBranch = branchId;
   const [activeTab, setActiveTab] = useLocalStorageState<"scheduling" | "general_schedule" | "templates">(
     "hrm_shifts_active_tab",
@@ -921,12 +922,12 @@ export default function ShiftsPage() {
             <div className="flex flex-col gap-6">
               <ShiftTemplateSection
                 templates={templates}
-                onAdd={openAddTemplate}
-                onEdit={openEditTemplate}
-                onDelete={async (id) => {
+                onAdd={canWriteTemplates ? openAddTemplate : undefined}
+                onEdit={canWriteTemplates ? openEditTemplate : undefined}
+                onDelete={canWriteTemplates ? (id) => {
                   const target = templates.find((t) => t.id === id);
                   setPendingTemplateDelete(target || null);
-                }}
+                } : undefined}
               />
             </div>
           )}
@@ -934,7 +935,7 @@ export default function ShiftsPage() {
       )}
 
       <ConfirmDialog
-        open={!!pendingTemplateDelete}
+        open={canWriteTemplates && !!pendingTemplateDelete}
         title="Xóa khung ca mẫu"
         message={`Xóa khung ca "${pendingTemplateDelete?.name || ""}"? Các ca đã phân công theo khung này không bị xóa.`}
         confirmLabel="Xóa"
@@ -956,7 +957,7 @@ export default function ShiftsPage() {
       />
 
       <TemplateModal
-        open={addTemplateOpen}
+        open={canWriteTemplates && addTemplateOpen}
         onClose={() => setAddTemplateOpen(false)}
         editing={!!editingTemplate}
         name={newTemplateName}

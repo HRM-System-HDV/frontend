@@ -52,8 +52,6 @@ const ADMIN_MENU: SidebarItem[] = [
   menu("Nhân sự", "/dashboard/employees", faUsers),
   menu("Quản lý Phòng ban", "/dashboard/departments", faSitemap),
   menu("Chi nhánh", "/dashboard/branches", faStore),
-  // organization-service chặn ghi danh mục vị trí bằng assertAdmin nên menu chỉ có
-  // ở tầng admin; manager vẫn chọn chức danh được trên hồ sơ (GET /api/positions).
   menu("Vị trí", "/dashboard/positions", faUserTie),
   menu("Ca làm việc", "/dashboard/shifts", faCalendarWeek),
   menu("Giao việc & Nhiệm vụ", "/dashboard/tasks", faClipboardList),
@@ -71,6 +69,7 @@ const MANAGER_MENU: SidebarItem[] = [
   menu("Tổng quan", "/dashboard", faChartPie),
   menu("Nhân sự", "/dashboard/employees", faUsers),
   menu("Cơ cấu Phòng ban", "/dashboard/departments", faSitemap),
+  menu("Vị trí", "/dashboard/positions", faUserTie),
   menu("Ca làm việc", "/dashboard/shifts", faCalendarWeek),
   menu("Giao việc & Nhiệm vụ", "/dashboard/tasks", faClipboardList),
   menu("Yêu cầu", "/dashboard/requests", faArrowRightArrowLeft),

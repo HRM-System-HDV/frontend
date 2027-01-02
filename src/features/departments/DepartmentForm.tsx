@@ -23,14 +23,18 @@ interface Props {
 export default function DepartmentModal({ open, onClose, department, onSave, onDelete, onLock }: Props) {
   const [candidates, setCandidates] = useState<{ id: string; name: string }[]>([]);
   const [candidateError, setCandidateError] = useState("");
-  const [loadingCandidates, setLoadingCandidates] = useState(false);
+  const [loadingCandidates, setLoadingCandidates] = useState(true);
   const departmentId = department?.id;
   useEffect(() => {
-    if (!open || !departmentId) return;
+    if (!open) return;
     let ignore = false;
     setLoadingCandidates(true);
     setCandidateError("");
-    apiGet<{ id: string; name: string }[]>(`/api/departments/${encodeURIComponent(departmentId)}/manager-candidates`)
+    setCandidates([]);
+    const path = departmentId
+      ? `/api/departments/${encodeURIComponent(departmentId)}/manager-candidates`
+      : "/api/departments/manager-candidates";
+    apiGet<{ id: string; name: string }[]>(path)
       .then(data => { if (!ignore) setCandidates(data || []); })
       .catch(() => { if (!ignore) setCandidateError("Không thể tải danh sách người phụ trách. Vui lòng mở lại form để thử lại."); })
       .finally(() => { if (!ignore) setLoadingCandidates(false); });
@@ -98,7 +102,7 @@ export default function DepartmentModal({ open, onClose, department, onSave, onD
         </Field>
 
         <Field label="Phụ trách" className="md:col-span-2">
-            <Select value={manager} onChange={(e) => setManager(e.target.value)} disabled={!department || loadingCandidates || !!candidateError}>
+            <Select value={manager} onChange={(e) => setManager(e.target.value)} disabled={loadingCandidates || !!candidateError}>
               <option value="">-- Chọn nhân sự phụ trách --</option>
               {candidates.map((emp) => (
                 <option key={emp.id} value={emp.id}>
@@ -109,7 +113,7 @@ export default function DepartmentModal({ open, onClose, department, onSave, onD
                 <option value={manager} disabled>{department?.manager || "Người phụ trách hiện tại"}</option>
               )}
             </Select>
-            {!department && <p className="mt-1 text-xs text-gray-500">Tạo phòng ban và phân nhân viên vào trước khi chọn người phụ trách.</p>}
+            {loadingCandidates && <p role="status" className="mt-1 text-xs text-gray-500">Đang tải danh sách nhân sự…</p>}
             {candidateError && <p role="alert" className="mt-1 text-xs text-red-600">{candidateError}</p>}
         </Field>
 

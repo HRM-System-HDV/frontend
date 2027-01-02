@@ -11,7 +11,7 @@ interface CreateModalProps {
   onClose: () => void;
   onSubmit: (payload: Partial<Employee>) => Promise<void>;
   isManager: boolean;
-  /** Chỉ Admin được đổi quyền qua API tài khoản; hồ sơ mới mặc định Staff. */
+  /** Chỉ Admin được cấp vai trò hệ thống. */
   isAdmin: boolean;
   managerBranch: string;
   branches: Branch[];
@@ -213,22 +213,18 @@ export default function CreateEmployeeDialog({
             {positions.filter(p => !p.departmentId || p.departmentId === department).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
         </Field>
-        <Field label="Cấp vai trò hệ thống" required>
-          <Select
-            value={systemRole}
-            onChange={(e) => setSystemRole(e.target.value as "admin" | "manager" | "staff")}
-            disabled={!isAdmin}
-          >
-            <option value="staff">Nhân viên</option>
-            <option value="manager">Quản lý Chi nhánh</option>
-            <option value="admin">Quản trị viên</option>
-          </Select>
-          {!isAdmin && (
-            <p className="text-[11px] text-gray-400 mt-1">
-              Quản trị viên mới được cấp quyền hệ thống cho tài khoản
-            </p>
-          )}
-        </Field>
+        {isAdmin && (
+          <Field label="Cấp vai trò hệ thống" required>
+            <Select
+              value={systemRole}
+              onChange={(e) => setSystemRole(e.target.value as "admin" | "manager" | "staff")}
+            >
+              <option value="staff">Nhân viên</option>
+              <option value="manager">Quản lý Chi nhánh</option>
+              <option value="admin">Quản trị viên</option>
+            </Select>
+          </Field>
+        )}
         <Field label="Hình thức tính lương" required>
           <Select
             value={salaryType}
