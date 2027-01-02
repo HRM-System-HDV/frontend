@@ -1,39 +1,52 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLocalStorageState } from "@/hooks/useLocalStorage";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCalendar, faEye, faGavel, faMagnifyingGlass, faPen, faThumbtack, faTrashCan, faUser } from "@fortawesome/free-solid-svg-icons";
+import { faCalendar, faGavel, faMagnifyingGlass, faThumbtack } from "@fortawesome/free-solid-svg-icons";
 import { Card, CardBody } from "@/components/ui/Card";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import { apiGet } from "@/lib/api";
+import { useCurrentUser } from "@/context/AuthContext";
 import type { Regulation, Branch } from "@/types";
 import { getStatusTone, getCategoryColor } from "./helpers";
+import { formatDate } from "@/lib/utils";
 
 interface Props {
   items: Regulation[];
   onView: (item: Regulation) => void;
-  onEdit: (item: Regulation) => void;
-  onDelete: (id: string, title: string) => void;
-  onTogglePin: (id: string) => void;
+  onEdit?: (item: Regulation) => void;
+  onDelete?: (id: string, title: string) => void;
+  onTogglePin?: (id: string) => void;
 }
 
-export default function RegulationSection({ items, onView, onEdit, onDelete, onTogglePin }: Props) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [scopeFilter, setScopeFilter] = useState("all");
+export default function RegulationSection({ items, onView }: Props) {
+  const { role, branchId } = useCurrentUser();
+  const isAdmin = role === "admin";
+  const [searchQuery, setSearchQuery] = useLocalStorageState<string>("hrm_regulations_search", "");
+  const [categoryFilter, setCategoryFilter] = useLocalStorageState<string>("hrm_regulations_category_filter", "all");
+  const [statusFilter, setStatusFilter] = useLocalStorageState<string>("hrm_regulations_status_filter", "all");
+  const [scopeFilter, setScopeFilter] = useLocalStorageState<string>("hrm_regulations_scope_filter_by_id", "all");
   const [branches, setBranches] = useState<Branch[]>([]);
 
   useEffect(() => {
     apiGet<Branch[]>("/api/branches").then((d) => setBranches(d || [])).catch(() => {});
   }, []);
 
+  // Đổi branchId chi nhánh thành tên hiển thị; không map được (vd "Toàn công ty") thì hiện giá trị gốc.
+  const getBranchDisplayName = (branchId?: string | null) =>
+    branches.find((b) => b.id === branchId)?.name || branchId;
+
+  // Tài khoản bị ghim không còn control: phạm vi chốt theo session, vẫn kèm văn bản toàn công ty.
+  const sameBranchId = (a?: string, b?: string) =>
+    (a || "") === (b || "");
+
   // Filtered items
   const filteredItems = items.filter((item) => {
     const matchSearch =
       item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      item.regulationCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.summary.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchCategory =
@@ -42,8 +55,10 @@ export default function RegulationSection({ items, onView, onEdit, onDelete, onT
     const matchStatus =
       statusFilter === "all" || item.status === statusFilter;
 
-    const matchScope =
-      scopeFilter === "all" || item.scope === scopeFilter;
+    const itemScope = item.scopeBranchId || "Toàn công ty";
+    const matchScope = isAdmin
+      ? scopeFilter === "all" || itemScope === scopeFilter
+      : itemScope === "Toàn công ty" || sameBranchId(itemScope, branchId);
 
     return matchSearch && matchCategory && matchStatus && matchScope;
   });
@@ -100,21 +115,23 @@ export default function RegulationSection({ items, onView, onEdit, onDelete, onT
               </select>
             </div>
 
-            <div>
-              <select
-                value={scopeFilter}
-                onChange={(e) => setScopeFilter(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all"
-              >
-                <option value="all">Tất cả phạm vi áp dụng</option>
-                <option value="Toàn công ty">Toàn công ty</option>
-                {branches.map((b) => (
-                  <option key={b.id || b.slug} value={b.slug.toUpperCase()}>
-                    Chi nhánh {b.name} ({b.slug.toUpperCase()})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {isAdmin && (
+              <div>
+                <select
+                  value={scopeFilter}
+                  onChange={(e) => setScopeFilter(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all"
+                >
+                  <option value="all">Tất cả phạm vi áp dụng</option>
+                  <option value="Toàn công ty">Toàn công ty</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      Chi nhánh {b.name} ({b.branchCode || b.id})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </CardBody>
       </Card>
@@ -142,9 +159,6 @@ export default function RegulationSection({ items, onView, onEdit, onDelete, onT
                   {/* Left content */}
                   <div className="space-y-2.5 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                        {item.code}
-                      </span>
                       <span
                         className={`text-xs font-semibold px-2 py-0.5 rounded-md border ${getCategoryColor(
                           item.category
@@ -161,7 +175,7 @@ export default function RegulationSection({ items, onView, onEdit, onDelete, onT
                         </span>
                       )}
                       <span className="text-xs text-slate-500 font-medium">
-                        Phạm vi: <strong className="text-slate-700">{item.scope}</strong>
+                        Phạm vi: <strong className="text-slate-700">{getBranchDisplayName(item.scopeBranchId) || "Toàn công ty"}</strong>
                       </span>
                     </div>
 
@@ -179,64 +193,22 @@ export default function RegulationSection({ items, onView, onEdit, onDelete, onT
 
                     <div className="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-slate-500 pt-1">
                       <span className="flex items-center gap-1">
-                        <FontAwesomeIcon icon={faUser} fontSize={14} className="text-slate-400" />
-                        Ban hành: <strong className="text-slate-700">{item.author}</strong>
-                      </span>
-                      <span className="flex items-center gap-1">
                         <FontAwesomeIcon icon={faCalendar} fontSize={14} className="text-slate-400" />
-                        Hiệu lực: <strong className="text-slate-700">{item.effectiveDate}</strong>
+                        Hiệu lực: <strong className="text-slate-700">{formatDate(item.effectiveDate)}</strong>
                       </span>
-                      <span>
-                        Phiên bản: <strong className="text-slate-700">v{item.version}</strong>
-                      </span>
-                      {item.attachments && (
-                        <span className="text-primary-600 font-medium flex items-center gap-1">
-                          📎 {item.attachments} tài liệu đính kèm
-                        </span>
-                      )}
+                      {item.expiryDate && <span>Hết hiệu lực: <strong className="text-slate-700">{formatDate(item.expiryDate)}</strong></span>}
                     </div>
                   </div>
 
                   {/* Right Actions */}
-                  <div className="flex items-center md:flex-col gap-2 shrink-0 justify-end pt-2 md:pt-0">
+                  <div className="flex items-center shrink-0 justify-end pt-2 md:pt-0">
                     <Button
                       variant="primary"
                       size="sm"
                       onClick={() => onView(item)}
-                      className="flex items-center gap-1.5"
                     >
-                      <FontAwesomeIcon icon={faEye} fontSize={16} />
-                      Xem toàn văn
+                      Chi tiết
                     </Button>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title={item.pinned ? "Bỏ ghim" : "Ghim lên đầu"}
-                        onClick={() => onTogglePin(item.id)}
-                        className={item.pinned ? "text-amber-600" : "text-slate-400"}
-                      >
-                        <FontAwesomeIcon icon={faThumbtack} fontSize={16} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title="Chỉnh sửa văn bản"
-                        onClick={() => onEdit(item)}
-                        className="text-slate-500 hover:text-slate-700"
-                      >
-                        <FontAwesomeIcon icon={faPen} fontSize={16} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title="Xóa nội quy"
-                        onClick={() => onDelete(item.id, item.title)}
-                        className="text-rose-500 hover:bg-rose-50"
-                      >
-                        <FontAwesomeIcon icon={faTrashCan} fontSize={16} />
-                      </Button>
-                    </div>
                   </div>
                 </div>
               </CardBody>

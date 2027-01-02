@@ -1,13 +1,12 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useLocalStorageState } from "@/hooks/useLocalStorage";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faLock,
   faMagnifyingGlass,
   faSitemap,
   faStore,
-  faTrashCan,
 } from "@fortawesome/free-solid-svg-icons";
 import Badge, { StatusBadge } from "@/components/ui/Badge";
 import Table, { Column } from "@/components/ui/Table";
@@ -21,10 +20,10 @@ interface Props {
   departments?: Department[];
   onOpenDetail?: (e: Employee) => void;
   onSelect?: (e: Employee) => void;
-  onLock?: (e: Employee) => void;
-  onDelete?: (e: Employee) => void;
   isManager?: boolean;
   managerBranch?: string;
+  selectedBranchFilter?: string;
+  onBranchFilterChange?: (b: string) => void;
 }
 
 export default function EmployeeSection({
@@ -33,16 +32,24 @@ export default function EmployeeSection({
   departments = [],
   onOpenDetail,
   onSelect,
-  onLock,
-  onDelete,
   isManager = false,
   managerBranch,
+  selectedBranchFilter,
+  onBranchFilterChange,
 }: Props) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [branchFilter, setBranchFilter] = useState<string>(
-    isManager && managerBranch ? managerBranch : "all"
-  );
-  const [departmentFilter, setDepartmentFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useLocalStorageState<string>("hrm_employees_search", "");
+  const [internalBranchFilter, setInternalBranchFilter] = useState("all");
+  const branchFilter = isManager
+    ? managerBranch || "all"
+    : selectedBranchFilter ?? internalBranchFilter;
+  const setBranchFilter = (val: string) => {
+    if (onBranchFilterChange) onBranchFilterChange(val);
+    else setInternalBranchFilter(val);
+  };
+  const [savedDepartmentFilter, setDepartmentFilter] = useLocalStorageState<string>("hrm_employees_dept_filter", "all");
+  const departmentFilter = departments.some((department) => department.id === savedDepartmentFilter)
+    ? savedDepartmentFilter
+    : "all";
 
   const filteredEmployees = useMemo(() => {
     return employees.filter((e) => {
@@ -55,13 +62,27 @@ export default function EmployeeSection({
         e.email.toLowerCase().includes(q) ||
         (e.department && e.department.toLowerCase().includes(q));
 
-      const matchesBranch = branchFilter === "all" || e.branch === branchFilter;
+      const matchesBranch = branchFilter === "all" || e.branchId === branchFilter;
       const matchesDepartment =
-        departmentFilter === "all" || e.department === departmentFilter;
+        departmentFilter === "all" || e.departmentId === departmentFilter;
 
       return matchesSearch && matchesBranch && matchesDepartment;
     });
   }, [employees, searchQuery, branchFilter, departmentFilter]);
+
+  const branchMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const b of branches) {
+      if (b.id) map.set(b.id, b.name);
+    }
+    return map;
+  }, [branches]);
+
+  const getBranchDisplayName = (branchId?: string | null) => {
+    if (!branchId) return "—";
+    const key = branchId;
+    return branchMap.get(key) || branchId;
+  };
 
   const columns: Column<Employee>[] = [
     {
@@ -90,7 +111,7 @@ export default function EmployeeSection({
     {
       key: "branch",
       header: "Chi nhánh",
-      render: (e) => <Badge tone="gray">{e.branch}</Badge>,
+      render: (e) => <Badge tone="gray">{getBranchDisplayName(e.branchId)}</Badge>,
     },
     {
       key: "department",
@@ -118,16 +139,18 @@ export default function EmployeeSection({
       key: "actions",
       header: "Thao tác",
       render: (e) => (
-        <button
-          type="button"
-          onClick={() => {
-            if (onOpenDetail) onOpenDetail(e);
-            else if (onSelect) onSelect(e);
-          }}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700 hover:bg-primary hover:text-white transition-all cursor-pointer shadow-2xs"
-        >
-          Chi tiết
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenDetail) onOpenDetail(e);
+              else if (onSelect) onSelect(e);
+            }}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700 hover:bg-primary hover:text-white transition-all cursor-pointer shadow-2xs"
+          >
+            Chi tiết
+          </button>
+        </div>
       ),
     },
   ];
@@ -137,37 +160,25 @@ export default function EmployeeSection({
       <CardHeader>
         <CardTitle>
           Danh sách nhân sự
-          {branchFilter !== "all" ? ` • ${branchFilter}` : ""}
-          {departmentFilter !== "all" ? ` • ${departmentFilter}` : ""}
           {" "}
           {filteredEmployees.length !== employees.length
             ? `(${filteredEmployees.length}/${employees.length})`
             : `(${employees.length})`}
         </CardTitle>
         <div className="flex flex-wrap items-center gap-2">
-          {/* Lọc Chi nhánh */}
-          {isManager ? (
-            <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-700">
-              <FontAwesomeIcon icon={faStore} fontSize={14} className="text-primary" />
-              <span>
-                Chi nhánh: <strong className="text-gray-900">{managerBranch}</strong>
-              </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary-50 text-primary border border-primary-200">
-                Cố định
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs">
+          {/* Lọc Chi nhánh: chỉ admin; vai trò bị ghim xem tên chi nhánh ở footer sidebar */}
+          {!isManager && (
+            <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 text-xs max-w-[180px]">
               <FontAwesomeIcon icon={faStore} fontSize={14} className="text-gray-500" />
               <select
                 value={branchFilter}
                 onChange={(e) => setBranchFilter(e.target.value)}
-                className="bg-transparent border-none text-xs font-bold text-gray-800 focus:outline-hidden cursor-pointer"
+                className="bg-transparent border-none text-xs font-semibold text-gray-800 focus:outline-hidden cursor-pointer truncate w-full"
               >
                 <option value="all">Tất cả chi nhánh</option>
                 {branches.map((b) => (
-                  <option key={b.id || b.slug} value={b.slug.toUpperCase()}>
-                    {b.slug.toUpperCase()}
+                  <option key={b.id} value={b.id}>
+                    {getBranchDisplayName(b.id)}
                   </option>
                 ))}
               </select>
@@ -184,7 +195,7 @@ export default function EmployeeSection({
             >
               <option value="all">Tất cả phòng ban</option>
               {departments.map((d) => (
-                <option key={d.id} value={d.name}>
+                <option key={d.id} value={d.id}>
                   {d.name}
                 </option>
               ))}

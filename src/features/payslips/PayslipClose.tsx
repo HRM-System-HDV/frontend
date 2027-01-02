@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Button from "@/components/ui/Button";
 import Modal from "@/components/ui/Modal";
 import { Field, Select } from "@/components/ui/Form";
@@ -17,10 +17,6 @@ interface Props {
 
 export default function BulkClosePayslipModal({ open, onClose, defaultMonth, months, pendingCount, saving, onConfirm }: Props) {
   const [month, setMonth] = useState(defaultMonth);
-
-  useEffect(() => {
-    if (open) setMonth(defaultMonth);
-  }, [open, defaultMonth]);
 
   return (
     <Modal
@@ -55,11 +51,6 @@ export default function BulkClosePayslipModal({ open, onClose, defaultMonth, mon
           </Select>
         </div>
       </Field>
-      <div className="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-500">
-        Hệ thống sẽ chuyển toàn bộ phiếu <strong>chưa chốt</strong> của kỳ {month} sang{" "}
-        <strong>đã chốt</strong> qua <span className="font-mono">PUT /api/payroll/payslips/:id/status</span>.
-        Sau khi chốt sẽ không thể chỉnh sửa thưởng/phạt.
-      </div>
     </Modal>
   );
 }

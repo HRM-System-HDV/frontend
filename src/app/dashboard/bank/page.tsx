@@ -3,46 +3,69 @@
 import { useCallback, useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faPlus,
-  faRotateRight,
+  faPlus, faGear,
 } from "@fortawesome/free-solid-svg-icons";
 import PageHeader from "@/components/ui/PageHeader";
 import Button from "@/components/ui/Button";
 import BankHeaderStats from "@/features/bank/BankStats";
 import BankPartnersList from "@/features/bank/BankPartners";
 import SoapTransactionsTable from "@/features/bank/SoapHistory";
+import SoapConfigForm from "@/features/bank/SoapConfigForm";
 import SoapTestModal from "@/features/bank/SoapTest";
 import SoapPayloadDetailModal from "@/features/bank/PayloadDetail";
 import CreatePayrollDisbursementModal from "@/features/bank/PayoutCreate";
-import BankConfigModal from "@/features/bank/BankForm";
-import { initialSoapGatewayConfig } from "@/features/bank/mock";
-import type { BankPartner, SoapTransaction } from "@/features/bank/types";
-import { apiGet, GatewayError, GATEWAY_URL } from "@/lib/api";
+import BankConfigModal, { CreateBankAccountModal } from "@/features/bank/BankForm";
+import { DEFAULT_SOAP_GATEWAY_CONFIG } from "@/features/bank/constants";
+import type { BankPartner, SoapTransaction, SoapGatewayConfig } from "@/features/bank/types";
+import type { Branch } from "@/types";
+import { apiGet, apiPost, apiPut, GatewayError } from "@/lib/api";
+import { useCurrentUser } from "@/context/AuthContext";
+import { canAccessPath, NoAccessNotice } from "@/lib/permissions";
 
+// Khớp dòng bank_accounts của payroll-service: balance là Decimal(15,0)
+// (JSON serialize thành chuỗi), branchId trỏ branches.id của organization.
 interface BankAccountRow {
   id: string;
   accountNumber: string;
-  accountName?: string;
-  bankName?: string;
-  balance: number;
-  status?: string;
+  accountName?: string | null;
+  bankName?: string | null;
+  bankBranch?: string | null;
+  branchId?: string | null;
+  balance: string | number;
   isPrimary?: boolean;
 }
 
+// Khớp dòng payouts: khóa nợ là debitAccountId/debitAccountNumber, không có `debitAccount`.
 interface PayoutRow {
   id: string;
   bankReference: string;
-  debitAccount: string;
-  totalAmount: number;
-  content?: string;
+  debitAccountNumber?: string | null;
+  totalAmount: string | number;
+  content?: string | null;
   beneficiaryCount: number;
-  idempotencyKey?: string;
   status: string;
   createdAt: string;
-  deduped?: boolean;
 }
 
-function accountToPartner(row: BankAccountRow, index: number): BankPartner {
+function parseSoapConfig(configData: Record<string, unknown> | null): SoapGatewayConfig {
+  if (!configData || typeof configData !== "object") return DEFAULT_SOAP_GATEWAY_CONFIG;
+  return {
+    endpointUrl: (configData.endpointUrl as string) ?? "",
+    wsdlUrl: (configData.wsdlUrl as string) ?? "",
+    serviceName: (configData.serviceName as string) ?? "",
+    securityMode: (configData.securityMode as string) ?? "",
+    status: ((configData.status as string) || "unknown") as SoapGatewayConfig["status"],
+    lastPingTime: (configData.lastPingTime as string) ?? null,
+    avgResponseTime: configData.avgResponseTime != null ? String(configData.avgResponseTime) : null,
+    certExpiry: (configData.certExpiry as string) ?? "Chưa thiết lập",
+  };
+}
+
+function accountToPartner(
+  row: BankAccountRow,
+  gatewayConfig: SoapGatewayConfig,
+  branchNames: Map<string, string>
+): BankPartner {
   const displayName = row.bankName || row.accountName || `Tài khoản ${row.accountNumber}`;
   const shortName = row.bankName || displayName.split(" ").slice(0, 2).join(" ");
   return {
@@ -51,21 +74,25 @@ function accountToPartner(row: BankAccountRow, index: number): BankPartner {
     shortName,
     accountNumber: row.accountNumber,
     accountName: row.accountName || displayName,
-    branch: "Chi nhánh mở tài khoản",
+    branchId: row.branchId ?? null,
+    branch: row.branchId ? branchNames.get(row.branchId) || row.branchId : "Chưa gán chi nhánh",
+    bankBranch: row.bankBranch || "",
     balance: Number(row.balance) || 0,
     isPrimary: row.isPrimary === true,
-    status: row.status === "vô hiệu hóa" ? "maintenance" : "active",
-    soapProtocol: "SOAP 1.2 / HTTPS (qua Gateway :4000)",
-    mTLSStatus: "valid",
-    certExpiry: "—",
+    certExpiry: gatewayConfig.certExpiry || "Chưa thiết lập",
+    connectionStatus: gatewayConfig.status === "healthy" ? "connected" : "disconnected",
   };
 }
 
-function payoutToTx(row: PayoutRow, bankNameByAccount: Map<string, string>): SoapTransaction {
+function payoutToTx(row: PayoutRow, partners: BankPartner[]): SoapTransaction {
+  const accountNumber = row.debitAccountNumber || "—";
+  const match = partners.find((p) => p.accountNumber === accountNumber);
   return {
     id: row.id,
     batchName: row.content || "Lệnh chi lương",
-    bankName: bankNameByAccount.get(row.debitAccount) || row.debitAccount,
+    bankName: match?.shortName || accountNumber,
+    accountNumber,
+    accountName: match?.accountName,
     totalEmployees: row.beneficiaryCount,
     totalAmount: Number(row.totalAmount) || 0,
     status: row.status === "success" ? "success" : row.status === "failed" ? "failed" : "processing",
@@ -73,21 +100,31 @@ function payoutToTx(row: PayoutRow, bankNameByAccount: Map<string, string>): Soa
     completedAt: row.createdAt,
     bankReference: row.bankReference,
     soapAction: "CreatePayout (REST)",
-    xmlPayload: `REST POST /api/payroll/payouts\nidempotencyKey=${row.idempotencyKey ?? ""}`,
+    xmlPayload: `REST POST /api/payroll/payouts\npayslipIds theo lệnh chi ${row.bankReference}`,
     xmlResponse: `transactionId=${row.id}\nbankReference=${row.bankReference}`,
-    deduped: row.deduped,
   };
 }
 
 export default function BankIntegrationPage() {
+  const { role } = useCurrentUser();
+  // Số tài khoản, lệnh chi và cấu hình SOAP là dữ liệu quản trị hệ thống:
+  // gateway chặn GET bank-accounts/payouts/soap-config cho admin. Vì vậy trang
+  // này chỉ render với admin và không gửi request nào khi vai trò khác mở URL.
+  const isAdmin = role === "admin";
+
   const [partners, setPartners] = useState<BankPartner[]>([]);
   const [transactions, setTransactions] = useState<SoapTransaction[]>([]);
-  const [gatewayConfig, setGatewayConfig] = useState(initialSoapGatewayConfig);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [gatewayConfig, setGatewayConfig] = useState<SoapGatewayConfig>(DEFAULT_SOAP_GATEWAY_CONFIG);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [soapConfigOpen, setSoapConfigOpen] = useState(false);
+  const [pinging, setPinging] = useState(false);
+  const [pingMessage, setPingMessage] = useState<string | null>(null);
   const [testModalOpen, setTestModalOpen] = useState(false);
   const [createDisburseOpen, setCreateDisburseOpen] = useState(false);
+  const [createAccountOpen, setCreateAccountOpen] = useState(false);
   const [selectedPayloadTx, setSelectedPayloadTx] =
     useState<SoapTransaction | null>(null);
   const [selectedBankConfig, setSelectedBankConfig] =
@@ -95,18 +132,22 @@ export default function BankIntegrationPage() {
 
   const fetchData = useCallback(async () => {
     try {
-      setLoading(true);
-      setError(null);
-      const [accounts, payouts] = await Promise.all([
+      const [accounts, payouts, branchRows, configData] = await Promise.all([
         apiGet<BankAccountRow[]>("/api/payroll/bank-accounts"),
         apiGet<PayoutRow[]>("/api/payroll/payouts"),
+        apiGet<Branch[]>("/api/branches"),
+        apiGet<Record<string, unknown>>("/api/soap-config").catch(() => null),
       ]);
-      const mappedPartners = (accounts || []).map(accountToPartner);
+
+      setError(null);
+      const currentConfig = parseSoapConfig(configData);
+      setGatewayConfig(currentConfig);
+      const branchList = Array.isArray(branchRows) ? branchRows : [];
+      setBranches(branchList);
+      const branchNames = new Map(branchList.map((b) => [b.id, b.name] as const));
+      const mappedPartners = (accounts || []).map((acc) => accountToPartner(acc, currentConfig, branchNames));
       setPartners(mappedPartners);
-      const bankNameByAccount = new Map(
-        mappedPartners.map((p) => [p.accountNumber, p.shortName] as const)
-      );
-      setTransactions((payouts || []).map((r) => payoutToTx(r, bankNameByAccount)));
+      setTransactions((payouts || []).map((r) => payoutToTx(r, mappedPartners)));
     } catch (e) {
       setError(e instanceof GatewayError ? e.message : "Lỗi tải dữ liệu ngân hàng");
     } finally {
@@ -115,150 +156,123 @@ export default function BankIntegrationPage() {
   }, []);
 
   useEffect(() => {
-    fetchData();
-    apiGet<any>("/api/soap-config")
-      .then((c) => {
-        if (c && typeof c === "object") {
-          setGatewayConfig({
-            endpointUrl: c.endpointUrl ?? "",
-            wsdlUrl: c.wsdlUrl ?? "",
-            serviceName: c.serviceName ?? "",
-            port: Number(c.port) || 0,
-            securityMode: c.securityMode ?? "",
-            allowedIPs: Array.isArray(c.allowedIPs) ? c.allowedIPs : [],
-            status: c.status ?? "unknown",
-            lastPingTime: c.lastPingTime ?? "—",
-            avgResponseTime: c.avgResponseTime ?? "—",
-          });
-        }
-      })
-      .catch(() => {});
-  }, [fetchData]);
+    // Vai trò khác admin đã bị NoAccessNotice chặn ở return dưới đây,
+    // nên chỉ cần tải dữ liệu khi là admin.
+    if (!isAdmin) return;
+    let active = true;
+    void Promise.resolve().then(() => { if (active) return fetchData(); });
+    return () => { active = false; };
+  }, [isAdmin, fetchData]);
 
-  const handleSetPrimary = async (bankId: string) => {
+  const handlePing = async () => {
+    if (pinging) return;
+    setPinging(true);
+    setError(null);
+    setPingMessage(null);
     try {
-      const res = await fetch(`${GATEWAY_URL}/api/payroll/bank-accounts/${bankId}`, {
-        method: "PUT",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isPrimary: true }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw new Error(body?.error?.message || `HTTP_${res.status}`);
-      }
-      setPartners((prev) =>
-        prev.map((p) => ({
-          ...p,
-          isPrimary: p.id === bankId,
-        }))
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Lỗi đặt tài khoản chính");
+      const result = parseSoapConfig(await apiPost<Record<string, unknown>>("/api/soap-config/ping", {}));
+      setGatewayConfig(result);
+      setPartners((rows) => rows.map((partner) => ({ ...partner, connectionStatus: result.status === "healthy" ? "connected" : "disconnected" })));
+      setPingMessage(result.status === "healthy" ? "Kiểm tra kết nối thành công." : result.status === "degraded" ? "Dịch vụ đã phản hồi nhưng trả lỗi." : "Không kết nối được dịch vụ SOAP.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Không kiểm tra được kết nối SOAP");
+    } finally {
+      setPinging(false);
     }
   };
 
-  const handleDisburseSuccess = (newTx: SoapTransaction, deduped: boolean) => {
-    setTransactions((prev) => [{ ...newTx, deduped }, ...prev]);
-    // Refetch để cập nhật số dư tài khoản công ty sau khi chi.
-    fetchData();
+  const handleSetPrimary = async (bankId: string) => {
+    try {
+      await apiPut(`/api/payroll/bank-accounts/${encodeURIComponent(bankId)}`, { isPrimary: true });
+      await fetchData();
+    } catch (e) {
+      setError(e instanceof GatewayError ? e.message : "Không đổi được tài khoản chính");
+    }
   };
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <PageHeader
-          title="Liên kết Ngân hàng & Chi lương Tự động"
-          breadcrumb={[
-            { label: "HRM", href: "#" },
-            { label: "Ngân hàng & Chi lương" },
-          ]}
-        />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="bg-white border border-gray-200 rounded-2xl p-5 animate-pulse">
-              <div className="h-4 bg-gray-100 rounded w-1/2 mb-3" />
-              <div className="h-7 bg-gray-100 rounded w-3/4 mb-2" />
-              <div className="h-3 bg-gray-100 rounded w-1/3" />
-            </div>
-          ))}
-        </div>
-        <div className="text-xs text-gray-500">Đang tải dữ liệu ngân hàng qua Gateway...</div>
-      </div>
-    );
+  // Nguồn trạng thái thật là BE nên mọi thao tác ghi xong tải lại, không cập nhật cục bộ.
+  const handleSavedPartner = () => {
+    void fetchData();
+  };
+
+  const handleDeletedPartner = () => {
+    void fetchData();
+  };
+
+  if (!canAccessPath(role, "/dashboard/bank")) {
+    return <NoAccessNotice />;
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Liên kết Ngân hàng & Chi lương Tự động"
-        breadcrumb={[
-          { label: "HRM", href: "#" },
-          { label: "Ngân hàng & Chi lương" },
-        ]}
         actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="white"
-              onClick={() => setTestModalOpen(true)}
-              className="text-xs"
-            >
-              <FontAwesomeIcon icon={faRotateRight} fontSize={12} /> Kiểm tra đường truyền
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="white" disabled={loading || pinging} onClick={() => setSoapConfigOpen(true)}>
+              <FontAwesomeIcon icon={faGear} fontSize={11} /> Cấu hình SOAP
             </Button>
+            <Button variant="white" onClick={() => setTestModalOpen(true)}>Gửi lệnh SOAP</Button>
             <Button
-              onClick={() => setCreateDisburseOpen(true)}
-              className="text-xs"
+              key="btn-create-payout" onClick={() => setCreateDisburseOpen(true)}
               disabled={partners.length === 0}
             >
-              <FontAwesomeIcon icon={faPlus} fontSize={12} /> Tạo lệnh chi lương mới
+              <FontAwesomeIcon icon={faPlus} fontSize={11} /> Tạo lệnh chi lương
             </Button>
           </div>
         }
       />
 
       {error && (
-        <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium flex items-center justify-between gap-3">
-          <span>{error}</span>
-          <Button variant="white" onClick={fetchData} className="text-xs shrink-0">
-            Thử lại
-          </Button>
+        <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl font-medium">
+          {error}
         </div>
       )}
 
-      {/* 1. Thẻ thống kê tổng quan Gateway & Tài khoản */}
-      <BankHeaderStats
-        gatewayConfig={gatewayConfig}
-        partners={partners}
-        transactions={transactions}
-        onTestSoap={() => setTestModalOpen(true)}
-      />
+      {pingMessage && <div role="status" className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">{pingMessage}</div>}
+      {/* Header Metrics */}
+      {loading ? (
+        <div className="bg-white border border-gray-200 rounded-2xl p-6 animate-pulse space-y-3">
+          <div className="h-4 bg-gray-100 rounded w-1/4" />
+          <div className="h-10 bg-gray-100 rounded" />
+        </div>
+      ) : (
+        <>
+          <BankHeaderStats
+            gatewayConfig={gatewayConfig}
+            partners={partners}
+            transactions={transactions}
+            onTestSoap={handlePing}
+            pinging={pinging}
+          />
 
-      {/* 2. Danh sách Ngân hàng Đối tác liên kết */}
-      <BankPartnersList
-        partners={partners}
-        onSetPrimary={handleSetPrimary}
-        onOpenConfig={(p) => setSelectedBankConfig(p)}
-      />
+          {/* Partner Banks Grid */}
+          <BankPartnersList
+            partners={partners}
+            onAddAccount={() => setCreateAccountOpen(true)}
+            onOpenConfig={(p) => setSelectedBankConfig(p)}
+          />
 
-      {/* 3. Bảng Lịch sử Lệnh Chi lương SOAP API */}
-      <SoapTransactionsTable
-        transactions={transactions}
-        onViewPayload={(t) => setSelectedPayloadTx(t)}
-        onCreateDisbursement={() => setCreateDisburseOpen(true)}
-      />
+          {/* History Transactions Table */}
+          <SoapTransactionsTable
+            transactions={transactions}
+            onViewPayload={(tx) => setSelectedPayloadTx(tx)}
+          />
+        </>
+      )}
 
       {/* Modals */}
+      {soapConfigOpen && <SoapConfigForm config={gatewayConfig} onClose={() => setSoapConfigOpen(false)} onSaved={() => {
+        setSoapConfigOpen(false);
+        setPingMessage(null);
+        void fetchData();
+      }} />}
       <SoapTestModal
         open={testModalOpen}
-        onClose={() => setTestModalOpen(false)}
+        onClose={() => {
+          setTestModalOpen(false);
+          void fetchData();
+        }}
         config={gatewayConfig}
-      />
-
-      <CreatePayrollDisbursementModal
-        open={createDisburseOpen}
-        onClose={() => setCreateDisburseOpen(false)}
-        partners={partners}
-        onDisburseSuccess={handleDisburseSuccess}
       />
 
       <SoapPayloadDetailModal
@@ -266,13 +280,38 @@ export default function BankIntegrationPage() {
         onClose={() => setSelectedPayloadTx(null)}
       />
 
-      <BankConfigModal
-        partner={selectedBankConfig}
-        onClose={() => setSelectedBankConfig(null)}
-        onSaved={(updated) => {
-          setPartners((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-        }}
-      />
+      {createDisburseOpen && (
+        <CreatePayrollDisbursementModal
+          key="disburse-modal"
+          open={createDisburseOpen}
+          onClose={() => setCreateDisburseOpen(false)}
+          partners={partners}
+          onDisburseSuccess={() => fetchData()}
+        />
+      )}
+
+      {selectedBankConfig && (
+        <BankConfigModal
+          key={selectedBankConfig.id}
+          partner={selectedBankConfig}
+          branches={branches}
+          onClose={() => setSelectedBankConfig(null)}
+          onSaved={handleSavedPartner}
+          onDeleted={handleDeletedPartner}
+          onSetPrimary={handleSetPrimary}
+        />
+      )}
+
+      {createAccountOpen && (
+        <CreateBankAccountModal
+          key="create-account-modal"
+          open={createAccountOpen}
+          branches={branches}
+          onClose={() => setCreateAccountOpen(false)}
+          onCreated={() => fetchData()}
+          isFirstAccount={partners.length === 0}
+        />
+      )}
     </div>
   );
 }

@@ -2,21 +2,29 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCalendar, faCheck, faChevronDown, faChevronLeft, faChevronRight, faChevronUp, faCircleExclamation, faClock, faCloudSun, faFilter, faMagnifyingGlass, faMoon, faPhone, faStore, faSun, faUserCheck, faUserPlus, faUsers } from "@fortawesome/free-solid-svg-icons";
-import Badge from "@/components/ui/Badge";
+import { faCalendar, faCheck, faChevronDown, faChevronLeft, faChevronRight, faChevronUp, faClock, faCloudSun, faFilter, faMagnifyingGlass, faMoon, faPhone, faStore, faSun, faUserCheck, faUserPlus, faUsers } from "@fortawesome/free-solid-svg-icons";
+import Badge, { StatusBadge } from "@/components/ui/Badge";
 import StaffShiftDetailModal from "./ShiftDetail";
+import { useLocalStorageState } from "@/hooks/useLocalStorage";
 import { apiGet } from "@/lib/api";
+import { formatDate, parseDate } from "@/lib/utils";
 import type { Branch } from "@/types";
-import type { ShiftTemplate, WorkShift } from "./types";
+import type { ShiftTemplate, WorkShift, WeeklyRegistration } from "./types";
 
 export interface StaffInShift {
   id: string;
+  rawId?: string;
+  // Id nhân sự trong DB — trang cha cần để mở form giờ chấm công
+  // (PUT /api/attendance/:shiftId) hoặc chọn nhân viên khi phân công.
+  employeeId?: string;
   name: string;
   role: string;
   branch: string;
+  branchId?: string;
   avatarLetter: string;
   phone: string;
   checkInStatus: "checked_in" | "in_progress" | "not_yet";
+  attendanceStatus: WorkShift["status"];
   checkInTime?: string;
   checkOutTime?: string;
 }
@@ -32,12 +40,31 @@ export interface GeneralShiftItem {
 }
 
 interface Props {
+  mode?: "registration" | "schedule";
   workShifts: WorkShift[];
+  registrations?: WeeklyRegistration[];
   templates: ShiftTemplate[];
   defaultBranch?: string;
   isManager?: boolean;
   managerBranch?: string;
   onOpenAssignModal?: (templateId: string, date: string, branch: string) => void;
+  onAssignRegistration?: (templateId: string, date: string, branch: string, employeeId: string) => Promise<boolean>;
+  assigning?: boolean;
+  onDeleteShift?: (shiftId: string) => void;
+  onDeleteRegistration?: (regId: string) => void;
+  // Chấm công do trang cha ghi qua work-service (PUT /api/attendance/:shiftId).
+  // Cả hai nút "vào ca"/"ra ca" đều mở cùng form giờ, vì BE bắt buộc gửi đủ
+  // checkIn lẫn checkOut trong một lần lưu.
+  // Trang cha (dashboard/shifts) owns call vì có showToast + fetchData để cập nhật
+  // lại lịch sau khi ghi; component chỉ suy ra employeeId/shiftId rồi gọi lên.
+  onCheckIn?: (employeeId: string, shiftId: string) => void | Promise<void>;
+  onCheckOut?: (employeeId: string, shiftId: string) => void | Promise<void>;
+  weekOffset?: number;
+  onWeekOffsetChange?: (offset: number) => void;
+  selectedDayIndex?: number;
+  onDayIndexChange?: (idx: number) => void;
+  selectedBranch?: string;
+  onBranchChange?: (branch: string) => void;
 }
 
 // Danh sách ca được dựng 100% từ `workShifts` (API /api/shifts).
@@ -52,19 +79,55 @@ function getMondayOfCurrentWeek(): Date {
 }
 
 export default function GeneralScheduleSection({
+  mode = "schedule",
   workShifts,
+  registrations = [],
   templates,
   defaultBranch = "all",
   isManager = false,
   managerBranch,
   onOpenAssignModal,
+  onAssignRegistration,
+  assigning,
+  onDeleteShift,
+  onDeleteRegistration,
+  onCheckIn,
+  onCheckOut,
+  weekOffset: propsWeekOffset,
+  onWeekOffsetChange,
+  selectedDayIndex: propsDayIndex,
+  onDayIndexChange,
+  selectedBranch: propsBranch,
+  onBranchChange,
 }: Props) {
   // Offset tuần (0: Tuần này, -1: Tuần trước, 1: Tuần sau...)
-  const [weekOffset, setWeekOffset] = useState(0);
-  const [selectedDayIndex, setSelectedDayIndex] = useState(0); // 0: Thứ 2 ... 6: Chủ nhật
+  const [internalWeekOffset, setInternalWeekOffset] = useState(0);
+  const weekOffset = propsWeekOffset !== undefined ? propsWeekOffset : internalWeekOffset;
+  const setWeekOffset = (valOrFn: number | ((prev: number) => number)) => {
+    const next = typeof valOrFn === "function" ? valOrFn(weekOffset) : valOrFn;
+    if (onWeekOffsetChange) onWeekOffsetChange(next);
+    else setInternalWeekOffset(next);
+  };
+
+  const [internalDayIndex, setInternalDayIndex] = useState(0);
+  const selectedDayIndex = propsDayIndex !== undefined ? propsDayIndex : internalDayIndex;
+  const setSelectedDayIndex = (valOrFn: number | ((prev: number) => number)) => {
+    const next = typeof valOrFn === "function" ? valOrFn(selectedDayIndex) : valOrFn;
+    if (onDayIndexChange) onDayIndexChange(next);
+    else setInternalDayIndex(next);
+  };
+
   const effectiveDefaultBranch = isManager && managerBranch ? managerBranch : defaultBranch;
-  const [selectedBranch, setSelectedBranch] = useState(effectiveDefaultBranch);
-  const [statusFilter, setStatusFilter] = useState<"all" | "checked_in" | "not_yet">("all");
+  const [internalBranch, setInternalBranch] = useState(effectiveDefaultBranch);
+  const selectedBranch = propsBranch !== undefined ? propsBranch : internalBranch;
+  const setSelectedBranch = (branch: string) => {
+    if (onBranchChange) onBranchChange(branch);
+    else setInternalBranch(branch);
+  };
+  const [statusFilter, setStatusFilter] = useLocalStorageState<"all" | "checked_in" | "not_yet">(
+    "hrm_shifts_status_filter",
+    "all"
+  );
   const [expandedShifts, setExpandedShifts] = useState<Record<string, boolean>>({
     "shift_0": true,
     "shift_1": true,
@@ -123,27 +186,33 @@ export default function GeneralScheduleSection({
   }, [weekOffset]);
 
   const currentDay = weekDays[selectedDayIndex] || weekDays[0];
+  const detailTemplateId = detailShift?.templateId;
+  const detailEmployeeId = detailStaff?.employeeId;
 
   // Xây dựng danh sách ca làm việc của ngày được chọn — chỉ từ API.
   const dayShifts: GeneralShiftItem[] = useMemo(() => {
-    const shiftsOfDay = workShifts.filter((ws) => ws.date === currentDay.fullDate);
+    const shiftsOfDay = workShifts.filter((ws) => formatDate(ws.date) === currentDay.fullDate);
 
-    const toStaff = (ws: WorkShift, idx: number): StaffInShift => ({
-      id: `api-${ws.id}-${idx}`,
+    const toStaff = (ws: WorkShift): StaffInShift => ({
+      id: ws.id,
+      rawId: ws.id,
+      employeeId: ws.employeeId,
       name: ws.employee,
       role: ws.templateName || "Nhân viên trực ca",
       branch: ws.branch,
+      branchId: ws.branchId,
       avatarLetter: (ws.employee || "?").charAt(0).toUpperCase(),
-      phone: "",
-      checkInStatus: ws.checkIn && ws.checkIn !== "—" ? "checked_in" : "not_yet",
+      phone: ws.phone || "",
+      attendanceStatus: ws.status,
+      checkInStatus: ws.status === "Đang trong ca" ? "in_progress" : ws.checkIn !== "—" ? "checked_in" : "not_yet",
       checkInTime: ws.checkIn !== "—" ? ws.checkIn : undefined,
       checkOutTime: ws.checkOut !== "—" ? ws.checkOut : undefined,
     });
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const [dd, mm, yyyy] = currentDay.fullDate.split("/").map(Number);
-    const dayDate = new Date(yyyy, (mm || 1) - 1, dd || 1);
+    const parsedDay = parseDate(currentDay.fullDate);
+    const dayDate = parsedDay ? new Date(parsedDay) : new Date(NaN);
     dayDate.setHours(0, 0, 0, 0);
     // Trạng thái theo ngày + giờ: ca đã qua giờ kết thúc -> hoàn thành,
     // chưa tới giờ bắt đầu -> sắp diễn ra, đang trong khung -> đang diễn ra.
@@ -158,9 +227,8 @@ export default function GeneralScheduleSection({
       let endMin = toMinutes(endTime);
       // Ca kết thúc sau nửa đêm (VD: 22:00 - 00:00) -> cộng thêm 24h.
       if (endMin <= startMin) endMin += 1440;
-      const nowMin = new Date();
-      nowMin.setHours(0, 0, 0, 0);
-      const elapsed = (Date.now() - nowMin.getTime()) / 60000;
+      const now = new Date();
+      const elapsed = now.getHours() * 60 + now.getMinutes();
       if (elapsed >= endMin) return "completed";
       if (elapsed < startMin) return "upcoming";
       return "active";
@@ -173,13 +241,53 @@ export default function GeneralScheduleSection({
       return "morning";
     };
 
+    const matchesTemplate = (regShiftVal: string, t: ShiftTemplate) => {
+      if (!regShiftVal || regShiftVal === "Nghỉ") return false;
+      const cleanReg = regShiftVal.trim().toLowerCase();
+      const cleanTName = t.name.trim().toLowerCase();
+      return (
+        cleanReg === cleanTName ||
+        cleanReg === t.id.toLowerCase() ||
+        cleanReg.includes(cleanTName) ||
+        cleanTName.includes(cleanReg)
+      );
+    };
+
     // Chỉ hiển thị nhóm theo khung ca mẫu; chưa có khung -> không hiện nhóm ảo nào.
     const groups = templates.map((t, ti) => {
-      const staff = shiftsOfDay
-        .filter((ws) => !ws.templateName || ws.templateName === t.name)
+      const assigned = shiftsOfDay
+        .filter((ws) => !ws.templateName || matchesTemplate(ws.templateName, t))
         .map(toStaff);
+
+      const registered = (registrations || [])
+        .filter((r) => {
+          if (selectedBranch !== "all") {
+            if (r.branchId !== selectedBranch) {
+              return false;
+            }
+          }
+          return matchesTemplate(r.days[currentDay.key], t);
+        })
+        .map((r, idx): StaffInShift => ({
+          id: `reg-${r.id}-${idx}`,
+          rawId: r.dayRegistrationIds?.[currentDay.key] || r.id,
+          employeeId: r.employeeId,
+          name: r.employeeName,
+          role: r.role || "Nhân sự",
+          branch: r.branch,
+          branchId: r.branchId,
+          avatarLetter: (r.employeeName || "?").charAt(0).toUpperCase(),
+          phone: "",
+          checkInStatus: "not_yet",
+          attendanceStatus: "Chưa chấm công",
+        }));
+
+      // Nếu ở chế độ đăng ký ca: CHỈ hiển thị nhân viên đã đăng ký ca này
+      // Nếu ở chế độ xếp ca chung: hiển thị nhân viên được phân công làm ca này
+      const currentStaffList = mode === "registration" ? registered : assigned;
+
       // Áp dụng override chấm công và loại bỏ ca đã hủy
-      const withOverrides = staff
+      const withOverrides = currentStaffList
         .filter((s) => !canceledIds.has(s.id))
         .map((s) => {
           const ov = staffOverrides[s.id];
@@ -190,7 +298,7 @@ export default function GeneralScheduleSection({
       const filteredByBranch =
         selectedBranch === "all"
           ? withOverrides
-          : withOverrides.filter((s) => s.branch.toLowerCase() === selectedBranch.toLowerCase());
+          : withOverrides.filter((s) => s.branchId === selectedBranch);
       return {
         id: `shift_${ti}`,
         templateId: t.id,
@@ -202,7 +310,7 @@ export default function GeneralScheduleSection({
       };
     });
     return groups;
-  }, [currentDay, workShifts, templates, selectedBranch, staffOverrides, canceledIds]);
+  }, [mode, currentDay, workShifts, registrations, templates, selectedBranch, staffOverrides, canceledIds]);
 
   const toggleExpand = (shiftId: string) => {
     setExpandedShifts((prev) => ({
@@ -221,8 +329,7 @@ export default function GeneralScheduleSection({
 
   const getWeekRange = () => {
     if (weekDays.length < 7) return "";
-    const year = weekDays[6].fullDate.split("/")[2] || "";
-    return `${weekDays[0].date} - ${weekDays[6].date}/${year}`;
+    return `${weekDays[0].fullDate} - ${weekDays[6].fullDate}`;
   };
 
   // Tổng số lượt nhân sự trực trong ngày
@@ -280,45 +387,41 @@ export default function GeneralScheduleSection({
 
           {/* Bộ lọc chi nhánh & tìm kiếm */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            {isManager ? (
-              <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700">
+            {/* Tài khoản ghim chi nhánh không còn control lọc; tên chi nhánh hiển thị ở footer sidebar */}
+            {!isManager && (
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0 bg-gray-50 border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700">
                 <FontAwesomeIcon icon={faStore} fontSize={15} className="text-primary" />
-                <span>Chi nhánh: <strong className="text-gray-900">{managerBranch}</strong></span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary-50 text-primary border border-primary-200 ml-1">Cố định</span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700">
-                <FontAwesomeIcon icon={faStore} fontSize={15} className="text-primary" />
-                <span>Chi nhánh:</span>
                 <select
                   value={selectedBranch}
                   onChange={(e) => setSelectedBranch(e.target.value)}
-                  className="bg-transparent border-none text-xs font-bold text-gray-900 focus:outline-hidden cursor-pointer"
+                  className="min-w-0 max-w-full bg-transparent border-none text-xs font-bold text-gray-900 focus:outline-hidden cursor-pointer"
                 >
                   <option value="all">Tất cả chi nhánh</option>
                   {branches.map((b) => (
-                    <option key={b.id || b.slug} value={b.slug.toUpperCase()}>
-                      {b.slug.toUpperCase()} ({b.name})
+                    <option key={b.id} value={b.id}>
+                      {b.name || b.id}
                     </option>
                   ))}
                 </select>
               </div>
             )}
 
-            <div className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs">
-              <FontAwesomeIcon icon={faFilter} fontSize={14} className="text-gray-400" />
-              <select
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as "all" | "checked_in" | "not_yet")
-                }
-                className="bg-transparent border-none text-xs text-gray-700 focus:outline-hidden cursor-pointer"
-              >
-                <option value="all">Tất cả trạng thái</option>
-                <option value="checked_in">Đã chấm công</option>
-                <option value="not_yet">Chưa chấm công</option>
-              </select>
-            </div>
+            {mode !== "registration" && (
+              <div className="flex flex-wrap items-center gap-1 min-w-0 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs">
+                <FontAwesomeIcon icon={faFilter} fontSize={14} className="text-gray-400" />
+                <select
+                  value={statusFilter}
+                  onChange={(e) =>
+                    setStatusFilter(e.target.value as "all" | "checked_in" | "not_yet")
+                  }
+                  className="min-w-0 max-w-full bg-transparent border-none text-xs text-gray-700 focus:outline-hidden cursor-pointer"
+                >
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="checked_in">Đã chấm công</option>
+                  <option value="not_yet">Chưa chấm công</option>
+                </select>
+              </div>
+            )}
           </div>
         </div>
 
@@ -396,7 +499,9 @@ export default function GeneralScheduleSection({
             )}
           </div>
           <p className="text-xs text-gray-500 mt-0.5">
-            Lịch phân công ca làm việc chung toàn bộ nhân sự chi nhánh • Chạm vào từng ca để xem chi tiết
+            {mode === "registration"
+              ? "Danh sách nhân viên đăng ký ca làm việc • Xem danh sách đăng ký theo ngày và chi nhánh"
+              : "Lịch phân công ca làm việc chung toàn bộ nhân sự chi nhánh • Chạm vào từng ca để xem chi tiết"}
           </p>
         </div>
 
@@ -405,7 +510,7 @@ export default function GeneralScheduleSection({
             <FontAwesomeIcon icon={faCalendar} fontSize={13} /> {dayShifts.length} ca làm việc
           </Badge>
           <Badge tone="gray">
-            <FontAwesomeIcon icon={faUsers} fontSize={13} /> {totalStaffInDay} lượt nhân sự
+            <FontAwesomeIcon icon={faUsers} fontSize={13} /> {totalStaffInDay} {mode === "registration" ? "lượt đăng ký" : "lượt nhân sự"}
           </Badge>
         </div>
       </div>
@@ -513,10 +618,10 @@ export default function GeneralScheduleSection({
                 <div className="flex items-center gap-2.5 shrink-0">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-gray-100 text-gray-800 border border-gray-200">
                     <FontAwesomeIcon icon={faUsers} fontSize={14} className="text-primary" />
-                    {shift.staffList.length} nhân sự
+                    {shift.staffList.length} {mode === "registration" ? "đăng ký" : "nhân sự"}
                   </span>
 
-                  {onOpenAssignModal && shift.templateId && (
+                  {mode !== "registration" && onOpenAssignModal && shift.templateId && (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -527,10 +632,10 @@ export default function GeneralScheduleSection({
                           selectedBranch === "all" ? "all" : selectedBranch
                         );
                       }}
-                      className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-primary-50 text-primary hover:bg-primary hover:text-white transition-all cursor-pointer"
-                      title="Gán thêm nhân viên vào ca này"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-primary-50 text-primary hover:bg-primary hover:text-white transition-all cursor-pointer"
+                      title="Phân công nhân sự vào ca này"
                     >
-                      <FontAwesomeIcon icon={faUserPlus} fontSize={14} /> Thêm NV
+                      Thêm NV
                     </button>
                   )}
 
@@ -546,13 +651,13 @@ export default function GeneralScheduleSection({
 
               {/* Danh sách nhân sự trong ca khi mở rộng */}
               {isExpanded && (
-                <div className="border-t border-gray-100 bg-gray-50/50 p-4">
+                <div className="border-t border-gray-100 bg-gray-50/50 p-3">
                   {visibleStaff.length === 0 ? (
                     <div className="text-center py-6 text-gray-400 text-xs">
-                      Trống
+                      {mode === "registration" ? "Chưa có nhân viên đăng ký ca này" : "Trống (Chưa có nhân sự được phân công)"}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
                       {visibleStaff.map((staff) => {
                         const isCheckedIn =
                           staff.checkInStatus === "checked_in" ||
@@ -562,11 +667,11 @@ export default function GeneralScheduleSection({
                           <div
                             key={staff.id}
                             onClick={() => { setDetailStaff(staff); setDetailShift(shift); setDetailOpen(true); }}
-                            className="bg-white border border-gray-200 rounded-xl p-3.5 flex items-start justify-between gap-3 shadow-2xs hover:shadow-xs transition-shadow cursor-pointer hover:border-primary/30"
+                            className="bg-white border border-gray-200 rounded-xl p-2.5 flex items-center justify-between gap-2.5 shadow-2xs hover:shadow-xs transition-shadow cursor-pointer hover:border-primary/30"
                           >
                             <div className="flex items-start gap-3 min-w-0">
                               <div
-                                className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 border ${
+                                className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border ${
                                   isCheckedIn
                                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                     : "bg-gray-100 text-gray-600 border-gray-200"
@@ -577,59 +682,30 @@ export default function GeneralScheduleSection({
 
                               <div className="min-w-0">
                                 <div className="font-bold text-gray-900 text-sm truncate">
-                                  {staff.name}
+                                  {staff.name}{staff.phone ? ` - ${staff.phone}` : ""}
                                 </div>
                                 <div className="text-xs text-gray-500 truncate">
-                                  {staff.role} • Chi nhánh {staff.branch}
+                                  {staff.role} • Chi nhánh{" "}
+                                  {branches.find(
+                                    (b) => b.id === staff.branchId
+                                  )?.name ||
+                                    staff.branch ||
+                                    "—"}
                                 </div>
 
-                                {/* Trạng thái Check-in - chỉ hiển thị trạng thái */}
-                                <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-                                  {staff.checkInStatus === "checked_in" && (() => {
-                                    const isLate = (() => {
-                                      if (!staff.checkInTime || !shift.timeRange) return false;
-                                      const startStr = shift.timeRange.split("-")[0]?.trim().split(" ")[0];
-                                      if (!startStr) return false;
-                                      const [sh, sm] = startStr.split(":").map(Number);
-                                      const [ch, cm] = staff.checkInTime.split(":").map(Number);
-                                      if ([sh, sm, ch, cm].some((n) => Number.isNaN(n))) return false;
-                                      return ch * 60 + cm - (sh * 60 + sm) > 5;
-                                    })();
-                                    return (
-                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${isLate ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"}`}>
-                                        <FontAwesomeIcon icon={faUserCheck} fontSize={12} />
-                                        {isLate ? "Trễ" : "Đúng giờ"}
-                                      </span>
-                                    );
-                                  })()}
-                                  {staff.checkInStatus === "in_progress" && (
+                                {/* Trạng thái Check-in hoặc Đã đăng ký */}
+                                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                  {mode === "registration" ? (
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
-                                      Đang trong ca
+                                      <FontAwesomeIcon icon={faUserCheck} fontSize={12} />
+                                      Đã đăng ký ca
                                     </span>
+                                  ) : (
+                                    <StatusBadge status={staff.attendanceStatus} />
                                   )}
-                                  {staff.checkInStatus === "not_yet" && (() => {
-                                    const isForgot = !currentDay.isToday || weekOffset < 0;
-                                    return (
-                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${isForgot ? "bg-red-50 text-red-700 border-red-200" : "bg-gray-100 text-gray-600 border-gray-200"}`}>
-                                        <FontAwesomeIcon icon={faCircleExclamation} fontSize={12} />
-                                        {isForgot ? "Quên chấm công" : "Chưa chấm công"}
-                                      </span>
-                                    );
-                                  })()}
                                 </div>
                               </div>
                             </div>
-
-                            {/* Nút liên hệ nhanh qua điện thoại */}
-                            <a
-                              href={`tel:${staff.phone.replace(/\s/g, "")}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="p-2 rounded-lg bg-gray-50 text-gray-600 hover:bg-primary-50 hover:text-primary transition-colors shrink-0 border border-gray-200"
-                              title={`Gọi điện thoại: ${staff.phone}`}
-                            >
-                              <FontAwesomeIcon icon={faPhone} fontSize={15} />
-                            </a>
                           </div>
                         );
                       })}
@@ -642,6 +718,7 @@ export default function GeneralScheduleSection({
         })}
       </div>
       <StaffShiftDetailModal
+        mode={mode}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         staff={(() => {
@@ -651,26 +728,35 @@ export default function GeneralScheduleSection({
         })()}
         shift={detailShift}
         day={currentDay}
+        assigning={assigning}
+        onAssign={mode === "registration" && onAssignRegistration && detailTemplateId && detailEmployeeId
+          ? () => onAssignRegistration(detailTemplateId, currentDay.fullDate, detailStaff?.branchId || "", detailEmployeeId)
+          : undefined}
         onCancelShift={(staffId) => {
+          const targetStaff = dayShifts.flatMap((s) => s.staffList).find((s) => s.id === staffId);
+          const realId = targetStaff?.rawId || (staffId.startsWith("reg-") ? staffId.replace(/^reg-/, "").replace(/-\d+$/, "") : staffId.startsWith("api-") ? staffId.split("-")[1] : staffId);
+          if (mode === "registration") {
+            if (onDeleteRegistration) {
+              onDeleteRegistration(realId);
+            }
+          } else if (onDeleteShift) {
+            onDeleteShift(realId);
+          }
           setCanceledIds((prev) => new Set(prev).add(staffId));
         }}
         onCheckIn={(staffId) => {
-          const now = new Date();
-          const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-          setStaffOverrides((prev) => ({ ...prev, [staffId]: { checkInStatus: "checked_in", checkInTime: time } }));
+          // Nút "Chấm công" phải ghi xuống work-service thay vì chỉ đổi state cục bộ
+          // (state cũ mất ngay khi tải lại trang). `shiftId` gửi lên là id bản ghi
+          // Shift trong DB = `rawId`/`id` của nhân viên ở chế độ xếp ca, KHÔNG phải
+          // `shift.id` của modal (chuỗi nhóm "shift_0").
+          const target = dayShifts.flatMap((s) => s.staffList).find((s) => s.id === staffId);
+          // Thiếu employeeId (dòng suy ra từ đăng ký ca) thì backend từ chối; truyền
+          // rỗng để trang cha báo lỗi thật thay vì ghi state giả như trước.
+          onCheckIn?.(target?.employeeId || "", target?.rawId || target?.id || staffId);
         }}
         onCheckOut={(staffId) => {
-          const now = new Date();
-          const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-          setStaffOverrides((prev) => ({
-            ...prev,
-            [staffId]: {
-              ...prev[staffId],
-              checkInStatus: "checked_in",
-              checkInTime: prev[staffId]?.checkInTime ?? detailStaff?.checkInTime ?? "07:00",
-              checkOutTime: time,
-            },
-          }));
+          const target = dayShifts.flatMap((s) => s.staffList).find((s) => s.id === staffId);
+          onCheckOut?.(target?.employeeId || "", target?.rawId || target?.id || staffId);
         }}
         onSupplement={(staffId) => {
           const now = new Date();

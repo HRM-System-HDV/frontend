@@ -55,6 +55,8 @@ export function StatusBadge({ status }: { status: string }) {
     "Bị khóa": { tone: "danger", label: "Bị khóa" },
     locked: { tone: "danger", label: "Bị khóa" },
     "Vô hiệu hóa": { tone: "gray", label: "Vô hiệu hóa" },
+    "nghỉ việc": { tone: "gray", label: "Nghỉ việc" },
+    "đang làm": { tone: "success", label: "Đang làm" },
     "Ngưng kích hoạt": { tone: "gray", label: "Ngưng kích hoạt" },
     inactive: { tone: "gray", label: "Ngưng" },
     "Đã thanh toán": { tone: "success", label: "Đã thanh toán" },
@@ -81,7 +83,11 @@ export function StatusBadge({ status }: { status: string }) {
     "Đã duyệt": { tone: "success", label: "Đã duyệt" },
     "Từ chối": { tone: "danger", label: "Từ chối" },
     "Chưa chốt": { tone: "warning", label: "Chưa chốt" },
+    "chưa chốt": { tone: "warning", label: "Chưa chốt" },
     "Đã chốt": { tone: "success", label: "Đã chốt" },
+    "đã chốt": { tone: "success", label: "Đã chốt" },
+    "Chưa xác nhận": { tone: "warning", label: "Chưa xác nhận" },
+    "Đã xác nhận": { tone: "success", label: "Đã xác nhận" },
     "đã gọi": { tone: "success", label: "Đã gọi" },
     "đang gọi": { tone: "warning", label: "Đang gọi" },
     "Đang tạo": { tone: "warning", label: "Đang tạo" },
@@ -89,9 +95,24 @@ export function StatusBadge({ status }: { status: string }) {
     "Đúng giờ": { tone: "success", label: "Đúng giờ" },
     "Trễ": { tone: "warning", label: "Trễ" },
     "Về sớm": { tone: "danger", label: "Về sớm" },
-    "Chưa làm": { tone: "gray", label: "Chưa làm" },
+    "Trễ và về sớm": { tone: "danger", label: "Trễ và về sớm" },
+    "Cần đối soát": { tone: "warning", label: "Cần đối soát" },
+    "Thiếu giờ ra": { tone: "danger", label: "Thiếu giờ ra" },
+    "Đang trong ca": { tone: "primary", label: "Đang trong ca" },
+    "Chưa làm": { tone: "gray", label: "Chưa chấm công" },
+    "Chưa chấm công": { tone: "gray", label: "Chưa chấm công" },
+    "Quên chấm công": { tone: "danger", label: "Quên chấm công" },
   };
-  const matched = map[status] ?? { tone: "gray" as BadgeTone, label: status };
+  const cleanStatus = (status || "").trim();
+  const lowerStatus = cleanStatus.toLowerCase();
+  let matched = map[cleanStatus];
+  if (!matched) {
+    const foundKey = Object.keys(map).find((k) => k.toLowerCase() === lowerStatus);
+    if (foundKey) matched = map[foundKey];
+  }
+  if (!matched) {
+    matched = { tone: "gray" as BadgeTone, label: cleanStatus };
+  }
 
   return <Badge tone={matched.tone}>{matched.label}</Badge>;
 }

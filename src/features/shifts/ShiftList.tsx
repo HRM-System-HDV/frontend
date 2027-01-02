@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
+import { useLocalStorageState } from "@/hooks/useLocalStorage";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faClock, faBuilding, faCalendarDay, faTrashCan } from "@fortawesome/free-solid-svg-icons";
+import { faClock, faBuilding, faCalendarDay, faTrashCan, faPlus } from "@fortawesome/free-solid-svg-icons";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import Badge, { StatusBadge } from "@/components/ui/Badge";
 import Table, { Column } from "@/components/ui/Table";
@@ -10,18 +11,21 @@ import { Input, Select } from "@/components/ui/Form";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 import { apiGet } from "@/lib/api";
+import { formatDate } from "@/lib/utils";
 import type { Branch } from "@/types";
 import type { WorkShift } from "@/features/shifts/types";
 
 interface Props {
   workShifts: WorkShift[];
   onDelete: (id: string) => void;
+  onAddShift?: () => void;
+  isManager?: boolean;
 }
 
-export default function WorkShiftSection({ workShifts, onDelete }: Props) {
+export default function WorkShiftSection({ workShifts, onDelete, onAddShift, isManager = false }: Props) {
   const [selectedShift, setSelectedShift] = useState<WorkShift | null>(null);
-  const [branchFilter, setBranchFilter] = useState("all");
-  const [dateFilter, setDateFilter] = useState("");
+  const [branchFilter, setBranchFilter] = useLocalStorageState<string>("hrm_shift_list_branch_filter_by_id", "all");
+  const [dateFilter, setDateFilter] = useLocalStorageState<string>("hrm_shift_list_date_filter", "");
   const [branches, setBranches] = useState<Branch[]>([]);
 
   useEffect(() => {
@@ -32,14 +36,13 @@ export default function WorkShiftSection({ workShifts, onDelete }: Props) {
     return workShifts.filter((s) => {
       if (
         branchFilter !== "all" &&
-        s.branch.toLowerCase().replace("-", "") !== branchFilter.toLowerCase().replace("-", "")
+        s.branchId !== branchFilter
       ) {
         return false;
       }
       if (dateFilter) {
-        const [y, m, d] = dateFilter.split("-");
-        const formatted = `${d}/${m}/${y}`;
-        if (s.date !== formatted && !s.date.includes(formatted)) return false;
+        // dateFilter là ISO từ <input type="date">; s.date có thể là DD/MM/YYYY -> so sánh qua formatDate.
+        if (formatDate(s.date) !== formatDate(dateFilter)) return false;
       }
       return true;
     });
@@ -48,7 +51,7 @@ export default function WorkShiftSection({ workShifts, onDelete }: Props) {
   const columns: Column<WorkShift>[] = [
     { key: "employee", header: "Nhân viên", render: (s) => <span className="font-semibold text-gray-800">{s.employee}</span> },
     { key: "branch", header: "Chi nhánh", render: (s) => <Badge tone="gray">{s.branch}</Badge> },
-    { key: "date", header: "Ngày", render: (s) => <span className="text-gray-600">{s.date}</span> },
+    { key: "date", header: "Ngày", render: (s) => <span className="text-gray-600">{formatDate(s.date) || "—"}</span> },
     { key: "templateName", header: "Khung ca", render: (s) => <Badge tone="primary">{s.templateName}</Badge> },
     { key: "scheduled", header: "Giờ làm", render: (s) => <span className="font-medium text-gray-700">{s.scheduled}</span> },
     { key: "checkIn", header: "Check-in", render: (s) => <span className="font-mono text-sm">{s.checkIn}</span> },
@@ -56,19 +59,21 @@ export default function WorkShiftSection({ workShifts, onDelete }: Props) {
     {
       key: "status",
       header: "Trạng thái",
-      render: (s) => (s.status === "Chưa làm" ? <Badge tone="gray">{s.status}</Badge> : <StatusBadge status={s.status} />),
+      render: (s) => (s.status === "Chưa chấm công" ? <Badge tone="gray">Chưa chấm công</Badge> : <StatusBadge status={s.status} />),
     },
     {
       key: "actions",
       header: "Thao tác",
       render: (s) => (
-        <button
-          type="button"
-          onClick={() => setSelectedShift(s)}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700 hover:bg-primary hover:text-white transition-all cursor-pointer shadow-2xs"
-        >
-          Chi tiết
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedShift(s)}
+            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700 hover:bg-primary hover:text-white transition-all cursor-pointer shadow-2xs"
+          >
+            Chi tiết
+          </button>
+        </div>
       ),
     },
   ];
@@ -79,18 +84,20 @@ export default function WorkShiftSection({ workShifts, onDelete }: Props) {
         <CardHeader>
           <CardTitle>Lịch phân công nhân viên (Xếp ca)</CardTitle>
           <div className="flex items-center gap-2">
-            <Select
-              className="w-auto py-1.5 text-sm"
-              value={branchFilter}
-              onChange={(e) => setBranchFilter(e.target.value)}
-            >
-              <option value="all">Tất cả chi nhánh</option>
-              {branches.map((b) => (
-                <option key={b.id || b.slug} value={b.slug.toUpperCase()}>
-                  {b.slug.toUpperCase()}
-                </option>
-              ))}
-            </Select>
+            {!isManager && (
+              <Select
+                className="w-auto py-1.5 text-sm"
+                value={branchFilter}
+                onChange={(e) => setBranchFilter(e.target.value)}
+              >
+                <option value="all">Tất cả chi nhánh</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.branchCode || b.id}
+                  </option>
+                ))}
+              </Select>
+            )}
             <Input
               type="date"
               className="w-auto py-1.5 text-sm"
@@ -156,7 +163,7 @@ export default function WorkShiftSection({ workShifts, onDelete }: Props) {
                   <FontAwesomeIcon icon={faCalendarDay} className="text-gray-400 text-xs w-4" />
                   Ngày làm việc:
                 </span>
-                <span className="font-semibold text-gray-800">{selectedShift.date}</span>
+                <span className="font-semibold text-gray-800">{formatDate(selectedShift.date) || "—"}</span>
               </div>
               <div className="flex justify-between items-center py-1 border-b border-gray-100">
                 <span className="text-gray-500 flex items-center gap-2">

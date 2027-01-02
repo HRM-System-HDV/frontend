@@ -26,13 +26,14 @@ interface Props {
 const SAMPLE_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
   <soap:Body>
-    <PayoutRequest>
+    <tns:PayoutRequest xmlns:tns="http://hrm.company.com/payroll">
       <idempotencyKey>KEY-TEST-001</idempotencyKey>
       <debitAccount>9704366666666666</debitAccount>
       <content>Chi lương tháng 10/2026</content>
-      <totalAmount>50000000</totalAmount>
-      <beneficiaryCount>10</beneficiaryCount>
-    </PayoutRequest>
+      <totalAmount>150000</totalAmount>
+      <beneficiaryCount>1</beneficiaryCount>
+      <payslipId>00000000-0000-0000-0000-000000000000</payslipId>
+    </tns:PayoutRequest>
   </soap:Body>
 </soap:Envelope>`;
 
@@ -59,13 +60,14 @@ export default function SoapTestModal({ open, onClose, config }: Props) {
       setResponse(text);
       setLastMs(Date.now() - t0);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Lỗi kiểm tra đường truyền.");
+      setError(e instanceof Error ? e.message : "Lỗi gửi lệnh SOAP.");
     } finally {
       setTesting(false);
     }
   };
 
   const isFault = response.includes("soap:Fault") || response.includes("<Fault>");
+  const faultCode = isFault ? extractTag(response, "faultcode") : null;
   const faultString = isFault ? extractTag(response, "faultstring") : null;
   const transactionId = extractTag(response, "transactionId");
   const bankReference = extractTag(response, "bankReference");
@@ -74,7 +76,7 @@ export default function SoapTestModal({ open, onClose, config }: Props) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Kiểm tra Đường truyền Kết nối Ngân hàng (SOAP)"
+      title="Gửi lệnh chi lương qua SOAP"
       size="lg"
       footer={
         <div className="flex items-center justify-between w-full">
@@ -86,7 +88,7 @@ export default function SoapTestModal({ open, onClose, config }: Props) {
               icon={testing ? faArrowsRotate : faPlay}
               className={testing ? "animate-spin" : ""}
             />
-            {testing ? "Đang gửi SOAP..." : "Gửi SOAP kiểm tra"}
+            {testing ? "Đang gửi SOAP..." : "Gửi lệnh chi SOAP"}
           </Button>
         </div>
       }
@@ -98,12 +100,12 @@ export default function SoapTestModal({ open, onClose, config }: Props) {
           </div>
           <div>
             <h4 className="text-sm font-bold text-emerald-900">
-              Kịch bản demo SOAP
+              Lệnh chi lương SOAP
             </h4>
             <p className="text-xs text-emerald-800 mt-1 leading-relaxed">
-              Nhập đúng thông tin → trả <span className="font-mono font-bold">transactionId</span> +{" "}
-              <span className="font-mono font-bold">bankReference</span>. Nhập số tiền vượt số dư →
-              backend trả <span className="font-mono font-bold">soap:Fault faultstring=&quot;Số dư không đủ&quot;</span>.
+              Điền tài khoản nguồn, mã phiếu đã xác nhận, tổng tiền thực lĩnh và số người hưởng.
+              Dùng khóa <code>idempotencyKey</code> riêng cho mỗi lệnh mới.
+              Khi gửi lại cùng lệnh, giữ nguyên khóa và nội dung để tránh trừ tiền hai lần.
             </p>
             {lastMs !== null && (
               <div className="mt-2 text-[11px] text-emerald-700">
@@ -142,8 +144,9 @@ export default function SoapTestModal({ open, onClose, config }: Props) {
             {isFault && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 space-y-1">
                 <div className="font-bold flex items-center gap-1.5">
-                  <FontAwesomeIcon icon={faCircleExclamation} /> Ngân hàng trả soap:Fault
+                  <FontAwesomeIcon icon={faCircleExclamation} /> Cổng SOAP trả lỗi
                 </div>
+                {faultCode && <div>Mã lỗi <code>{faultCode}</code></div>}
                 {faultString && <div>faultstring: <span className="font-semibold">{faultString}</span></div>}
               </div>
             )}

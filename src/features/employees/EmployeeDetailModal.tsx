@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useLocalStorageState } from "@/hooks/useLocalStorage";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPencil,
@@ -22,13 +23,16 @@ import {
   faSpinner,
   faRotateRight,
   faCamera,
+  faLock,
 } from "@fortawesome/free-solid-svg-icons";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Form";
 import { StatusBadge } from "@/components/ui/Badge";
-import type { Employee, UserRole, Branch, Department } from "@/types";
-import { apiPost } from "@/lib/api";
+import type { Employee, UserRole, Branch, Department, Position } from "@/types";
+import { uploadImageFile } from "@/lib/imageUpload";
+import { formatDate } from "@/lib/utils";
+import { useCurrentUser } from "@/context/AuthContext";
 
 interface Props {
   open: boolean;
@@ -36,8 +40,11 @@ interface Props {
   employee: Employee | null;
   branches?: Branch[];
   departments?: Department[];
+  positions?: Position[];
   onSave?: (updated: Employee) => Promise<Employee | void>;
   onDelete?: (employee: Employee) => void;
+  onLock?: (employee: Employee) => void;
+  onResetPassword?: (employee: Employee) => void;
   isManager?: boolean;
   managerBranch?: string;
 }
@@ -59,111 +66,89 @@ const COMMON_BANKS = [
 
 type DetailTab = "profile" | "job" | "salary" | "cccd";
 
+// Lời giải thích thống nhất cho nhóm trường chỉ admin mới ghi được
+// (systemRole / branchId / email).
+const ADMIN_ONLY_FIELD_HINT =
+  "Chỉ Quản trị viên mới được thay đổi thông tin này, hệ thống đang khóa lại cho bạn.";
+
 export default function EmployeeDetailModal({
   open,
   onClose,
   employee,
   branches = [],
   departments = [],
+  positions = [],
   onSave,
   onDelete,
+  onLock,
+  onResetPassword,
   isManager = false,
   managerBranch = "",
 }: Props) {
+  const { user, role: authRole } = useCurrentUser();
+  const currentUserId = user?.userId;
+  const currentUserEmail = user?.email;
+  // Chỉ Admin đổi quyền tài khoản, chi nhánh và email; Manager sửa hồ sơ tại chi nhánh mình.
+  // `authRole` là quyền hệ thống của người đang đăng nhập, khác với `role`
+  // (chức danh trên hồ sơ) bên dưới.
+  const isAdmin = authRole === "admin";
+  const isSelf = Boolean(
+    employee && (
+      employee.id === currentUserId ||
+      (currentUserEmail && employee.email && employee.email.toLowerCase() === currentUserEmail.toLowerCase())
+    )
+  );
   const [isEditing, setIsEditing] = useState(false);
-  const [activeTab, setActiveTab] = useState<DetailTab>("profile");
+  const [activeTab, setActiveTab] = useLocalStorageState<DetailTab>("hrm_emp_detail_tab", "profile");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
   // 1. Hồ sơ cá nhân & Liên hệ
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [gender, setGender] = useState("Nam");
-  const [birthDate, setBirthDate] = useState("");
+  const [name, setName] = useState(employee?.name || "");
+  const [phone, setPhone] = useState(employee?.phone || "");
+  const [email, setEmail] = useState(employee?.email || "");
+  const [gender, setGender] = useState(employee?.gender || "");
+  const [birthDate, setBirthDate] = useState(formatDate(employee?.birthDate));
 
   // 2. Địa chỉ hiện tại
-  const [province, setProvince] = useState("");
-  const [ward, setWard] = useState("");
-  const [street, setStreet] = useState("");
+  const [province, setProvince] = useState(employee?.province || "");
+  const [ward, setWard] = useState(employee?.ward || "");
+  const [street, setStreet] = useState(employee?.street || "");
 
   // 3. Công tác & Phân quyền
-  const [branch, setBranch] = useState("");
-  const [department, setDepartment] = useState("");
-  const [role, setRole] = useState("");
-  const [systemRole, setSystemRole] = useState<UserRole>("staff");
-  const [status, setStatus] = useState<"đang làm" | "vô hiệu hóa">("đang làm");
-  const [joinDate, setJoinDate] = useState("");
+  const [branch, setBranch] = useState((employee?.branchId || ""));
+  const [department, setDepartment] = useState(employee?.departmentId || "");
+  const [positionId, setPositionId] = useState(employee?.positionId || "");
+  const [systemRole, setSystemRole] = useState<UserRole | "">(employee?.systemRole || "");
+  const [status, setStatus] = useState<Employee["status"]>(employee?.status || "đang làm");
+  const [joinDate, setJoinDate] = useState(formatDate(employee?.joinDate));
 
   // 4. Tiền lương & Ngân hàng
-  const [salaryType, setSalaryType] = useState<"hourly" | "monthly">("monthly");
-  const [hourlySalary, setHourlySalary] = useState<number>(0);
-  const [baseSalary, setBaseSalary] = useState<number>(0);
-  const [bankName, setBankName] = useState("");
-  const [bankAccountNumber, setBankAccountNumber] = useState("");
-  const [bankAccountName, setBankAccountName] = useState("");
+  const [salaryType, setSalaryType] = useState<"hourly" | "monthly">(employee?.salaryType || "monthly");
+  const [hourlySalary, setHourlySalary] = useState<number>(employee?.hourlySalary ?? 0);
+  const [baseSalary, setBaseSalary] = useState<number>(employee?.baseSalary ?? 0);
+  const [standardWorkDays, setStandardWorkDays] = useState(employee?.standardWorkDays == null ? "" : String(employee.standardWorkDays));
+  const [bankName, setBankName] = useState(employee?.bankName || "");
+  const [bankAccountNumber, setBankAccountNumber] = useState(employee?.bankAccountNumber || "");
+  const [bankAccountName, setBankAccountName] = useState(employee?.bankAccountName || "");
 
   // 5. Thông tin CCCD
-  const [cccd, setCccd] = useState("");
-  const [issueDate, setIssueDate] = useState("");
-  const [issuePlace, setIssuePlace] = useState("");
-  const [cccdFront, setCccdFront] = useState("");
-  const [cccdBack, setCccdBack] = useState("");
+  const [cccd, setCccd] = useState(employee?.cccd || "");
+  const [issueDate, setIssueDate] = useState(formatDate(employee?.issueDate));
+  const [issuePlace, setIssuePlace] = useState(employee?.issuePlace || "");
+  const [cccdFront, setCccdFront] = useState(employee?.cccdFront || "");
+  const [cccdBack, setCccdBack] = useState(employee?.cccdBack || "");
   const [uploadingFront, setUploadingFront] = useState(false);
   const [uploadingBack, setUploadingBack] = useState(false);
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
 
   // Avatar
-  const [avatar, setAvatar] = useState("");
+  const [avatar, setAvatar] = useState(employee?.avatar || "");
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const frontInputRef = useRef<HTMLInputElement>(null);
   const backInputRef = useRef<HTMLInputElement>(null);
-
-  // Đồng bộ dữ liệu khi mở modal hoặc thay đổi employee
-  useEffect(() => {
-    if (employee) {
-      setName(employee.name);
-      setPhone(employee.phone);
-      setEmail(employee.email);
-      setGender(employee.gender || "");
-      setBirthDate(employee.birthDate || "");
-
-      setProvince(employee.province || "");
-      setWard(employee.ward || "");
-      setStreet(employee.street || "");
-
-      setBranch((employee.branch || "").toUpperCase());
-      setDepartment(employee.department || "");
-      setRole(employee.role);
-      setSystemRole(employee.systemRole || "staff");
-      setStatus(employee.status);
-      setJoinDate(employee.joinDate || "");
-
-      setSalaryType(employee.salaryType || "monthly");
-      setHourlySalary(employee.hourlySalary ?? 0);
-      setBaseSalary(employee.baseSalary ?? 0);
-      setBankName(employee.bankName || "");
-      setBankAccountNumber(employee.bankAccountNumber || "");
-      setBankAccountName(employee.bankAccountName || "");
-
-      setCccd(employee.cccd || "");
-      setIssueDate(employee.issueDate || "");
-      setIssuePlace(employee.issuePlace || "");
-      setCccdFront(typeof employee.cccdFront === "string" ? employee.cccdFront : "");
-      setCccdBack(typeof employee.cccdBack === "string" ? employee.cccdBack : "");
-      setAvatar(employee.avatar || "");
-      setUploadingFront(false);
-      setUploadingBack(false);
-      setUploadingAvatar(false);
-      setPreviewImage(null);
-
-      setIsEditing(false);
-      setActiveTab("profile");
-      setSaveError("");
-    }
-  }, [employee, open]);
 
   if (!employee) return null;
 
@@ -173,31 +158,32 @@ export default function EmployeeDetailModal({
     setPhone(employee.phone);
     setEmail(employee.email);
     setGender(employee.gender || "");
-    setBirthDate(employee.birthDate || "");
+    setBirthDate(formatDate(employee.birthDate));
 
     setProvince(employee.province || "");
     setWard(employee.ward || "");
     setStreet(employee.street || "");
 
-    setBranch((employee.branch || "").toUpperCase());
-    setDepartment(employee.department || "");
-    setRole(employee.role);
-    setSystemRole(employee.systemRole || "staff");
+    setBranch((employee.branchId || ""));
+    setDepartment(employee.departmentId || "");
+    setPositionId(employee.positionId || "");
+    setSystemRole(employee.systemRole || "");
     setStatus(employee.status);
-    setJoinDate(employee.joinDate || "");
+    setJoinDate(formatDate(employee.joinDate));
 
     setSalaryType(employee.salaryType || "monthly");
     setHourlySalary(employee.hourlySalary ?? 0);
     setBaseSalary(employee.baseSalary ?? 0);
+    setStandardWorkDays(employee.standardWorkDays == null ? "" : String(employee.standardWorkDays));
     setBankName(employee.bankName || "");
     setBankAccountNumber(employee.bankAccountNumber || "");
     setBankAccountName(employee.bankAccountName || "");
 
     setCccd(employee.cccd || "");
-    setIssueDate(employee.issueDate || "");
+    setIssueDate(formatDate(employee.issueDate));
     setIssuePlace(employee.issuePlace || "");
-    setCccdFront(typeof employee.cccdFront === "string" ? employee.cccdFront : "");
-    setCccdBack(typeof employee.cccdBack === "string" ? employee.cccdBack : "");
+    setCccdFront(employee.cccdFront || "");
+    setCccdBack(employee.cccdBack || "");
     setAvatar(employee.avatar || "");
     setUploadingFront(false);
     setUploadingBack(false);
@@ -212,7 +198,8 @@ export default function EmployeeDetailModal({
       setSaveError("Vui lòng nhập họ và tên nhân viên");
       return;
     }
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    // Chỉ Admin gửi thay đổi email tới BE.
+    if (isAdmin && (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
       setSaveError("Vui lòng nhập địa chỉ email hợp lệ");
       return;
     }
@@ -223,24 +210,26 @@ export default function EmployeeDetailModal({
       phone: phone.trim(),
       email: email.trim(),
       gender,
-      birthDate,
+      birthDate: formatDate(birthDate),
       province,
       ward,
       street,
-      branch: isManager ? managerBranch : branch,
-      department,
-      role,
-      systemRole,
+      branchId: isManager ? managerBranch : branch,
+      departmentId: department || null,
+      positionId: positionId || null,
+      systemRole: systemRole || undefined,
       status,
-      joinDate,
+      joinDate: formatDate(joinDate),
       salaryType,
       hourlySalary: Number(hourlySalary) || 0,
       baseSalary: Number(baseSalary) || 0,
+      salary: String(salaryType === "hourly" ? hourlySalary : baseSalary),
+      standardWorkDays: salaryType === "monthly" ? Number(standardWorkDays) : null,
       bankName,
       bankAccountNumber: bankAccountNumber.trim(),
       bankAccountName: bankAccountName.trim().toUpperCase(),
       cccd,
-      issueDate,
+      issueDate: formatDate(issueDate),
       issuePlace,
       cccdFront: cccdFront.trim(),
       cccdBack: cccdBack.trim(),
@@ -272,30 +261,10 @@ export default function EmployeeDetailModal({
     try {
       setUploadingAvatar(true);
       setSaveError("");
-
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = () => reject(new Error("Không thể đọc file ảnh"));
-        reader.readAsDataURL(file);
-      });
-
-      try {
-        const res = await apiPost<{ url: string }>("/api/upload", {
-          file: dataUrl,
-          folder: "hrm/avatars",
-        });
-        if (res && res.url) {
-          setAvatar(res.url);
-          return;
-        }
-      } catch (uploadErr) {
-        console.warn("Upload API không khả dụng, dùng data URL:", uploadErr);
-      }
-
-      setAvatar(dataUrl);
+      const url = await uploadImageFile(file, "hrm/avatars");
+      setAvatar(url);
     } catch (err: unknown) {
-      setSaveError(err instanceof Error ? err.message : "Lỗi khi xử lý ảnh đại diện");
+      setSaveError(err instanceof Error ? err.message : "Lỗi khi tải ảnh đại diện lên máy chủ");
     } finally {
       setUploadingAvatar(false);
     }
@@ -317,45 +286,35 @@ export default function EmployeeDetailModal({
     try {
       setUploading(true);
       setSaveError("");
-
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = () => reject(new Error("Không thể đọc file ảnh"));
-        reader.readAsDataURL(file);
-      });
-
-      try {
-        const res = await apiPost<{ url: string }>("/api/upload", {
-          file: dataUrl,
-          folder: "hrm/cccd",
-        });
-        if (res && res.url) {
-          setTarget(res.url);
-          return;
-        }
-      } catch (uploadErr) {
-        console.warn("Upload API không khả dụng, dùng data URL:", uploadErr);
-      }
-
-      setTarget(dataUrl);
+      const url = await uploadImageFile(file, "hrm/cccd");
+      setTarget(url);
     } catch (err: unknown) {
-      setSaveError(err instanceof Error ? err.message : "Lỗi khi xử lý ảnh CCCD");
+      setSaveError(err instanceof Error ? err.message : "Lỗi khi tải ảnh CCCD lên máy chủ");
     } finally {
       setUploading(false);
     }
   };
 
-  const getSystemRoleLabel = (r: UserRole) => {
+  const getSystemRoleLabel = (r?: UserRole) => {
     switch (r) {
       case "admin":
-        return "Quản trị viên (Admin)";
+        return "Quản trị viên";
       case "manager":
-        return "Quản lý Chi nhánh (Manager)";
+        return "Quản lý Chi nhánh";
       case "staff":
-      default:
-        return "Nhân viên (Staff)";
+        return "Nhân viên";
+      default: return "Chưa có thông tin quyền";
     }
+  };
+
+  // Đổi branchId chi nhánh thành tên hiển thị (cùng cách resolve với khối header);
+  // không map được thì fallback về giá trị gốc.
+  const getBranchDisplayName = (branchId?: string | null) => {
+    const target = branchId || "";
+    const matched = branches.find(
+      (b) => (b.id || "") === target
+    );
+    return matched ? matched.name : target;
   };
 
   const fullAddress = (
@@ -375,15 +334,28 @@ export default function EmployeeDetailModal({
       footer={
         isEditing ? (
           <>
-            {onDelete && !isManager && employee && (
+            {onLock && employee && !isSelf && employee.status === "đang làm" && (
+              <Button
+                type="button"
+                variant="white"
+                className="mr-auto"
+                disabled={saving}
+                title="Vô hiệu hóa nhân viên"
+                onClick={() => onLock(employee)}
+              >
+                <FontAwesomeIcon icon={faLock} className="mr-1.5" />
+                Vô hiệu hóa
+              </Button>
+            )}
+            {onDelete && employee && !isSelf && employee.status !== "nghỉ việc" && (
               <Button
                 type="button"
                 variant="danger"
-                className="mr-auto"
                 disabled={saving}
+                title="Ghi nhận nghỉ việc"
                 onClick={() => onDelete(employee)}
               >
-                Xóa
+                Nghỉ việc
               </Button>
             )}
             <Button variant="white" onClick={handleCancelEdit} disabled={saving}>
@@ -397,14 +369,36 @@ export default function EmployeeDetailModal({
           </>
         ) : (
           <>
-            {onDelete && !isManager && employee && (
+            {onLock && employee && !isSelf && employee.status === "đang làm" && (
+              <Button
+                type="button"
+                variant="white"
+                className="mr-auto"
+                title="Vô hiệu hóa nhân viên"
+                onClick={() => onLock(employee)}
+              >
+                <FontAwesomeIcon icon={faLock} className="mr-1.5" />
+                Vô hiệu hóa
+              </Button>
+            )}
+            {onResetPassword && isAdmin && employee && !isSelf && employee.email && (
+              <Button
+                type="button"
+                variant="white"
+                title="Cấp mật khẩu tạm (thu hồi mọi phiên của người này)"
+                onClick={() => onResetPassword(employee)}
+              >
+                Đặt lại mật khẩu
+              </Button>
+            )}
+            {onDelete && employee && !isSelf && employee.status !== "nghỉ việc" && (
               <Button
                 type="button"
                 variant="danger"
-                className="mr-auto"
+                title="Ghi nhận nghỉ việc"
                 onClick={() => onDelete(employee)}
               >
-                Xóa
+                Nghỉ việc
               </Button>
             )}
             <Button variant="white" onClick={onClose}>
@@ -531,15 +525,23 @@ export default function EmployeeDetailModal({
                   </span>
                   <span>•</span>
                   <span>
-                    Chi nhánh: <strong className="text-gray-800">{isEditing ? branch : employee.branch}</strong>
+                    Chi nhánh: <strong className="text-gray-800">
+  {(() => {
+    const target = isEditing ? branch : employee.branchId;
+    const matched = branches.find(
+      (b) => (b.id || "") === (target || "")
+    );
+    return matched ? matched.name : target;
+  })()}
+</strong>
                   </span>
                   <span>•</span>
                   <span>
-                    Phòng ban: <strong className="text-gray-800">{isEditing ? department : employee.department || "Chưa gán"}</strong>
+                    Phòng ban: <strong className="text-gray-800">{(isEditing ? departments.find(d => d.id === department)?.name : employee.department) || "Chưa gán"}</strong>
                   </span>
                   <span>•</span>
                   <span>
-                    Chức danh: <strong className="text-gray-800">{isEditing ? role : employee.role}</strong>
+                    Chức danh: <strong className="text-gray-800">{(isEditing ? positions.find(p => p.id === positionId)?.name : employee.role) || "Chưa gán"}</strong>
                   </span>
                 </div>
               </div>
@@ -647,7 +649,7 @@ export default function EmployeeDetailModal({
                     <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
                       <span className="text-gray-500 text-xs">Ngày sinh:</span>
                       <span className="font-semibold text-gray-800 text-xs">
-                        {employee.birthDate || "Chưa cập nhật"}
+                        {formatDate(employee.birthDate) || "Chưa cập nhật"}
                       </span>
                     </div>
                     <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
@@ -730,7 +732,7 @@ export default function EmployeeDetailModal({
                       <Input
                         value={birthDate}
                         onChange={(e) => setBirthDate(e.target.value)}
-                        placeholder="dd/mm/yyyy"
+                        placeholder="DD/MM/YYYY"
                       />
                     </Field>
                   </div>
@@ -741,12 +743,13 @@ export default function EmployeeDetailModal({
                       placeholder="0912345678"
                     />
                   </Field>
-                  <Field label="Email công việc" required>
+                  <Field label="Email công việc" required hint={isAdmin ? undefined : ADMIN_ONLY_FIELD_HINT}>
                     <Input
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="user@company.com"
+                      disabled={!isAdmin}
                     />
                   </Field>
                 </div>
@@ -802,12 +805,12 @@ export default function EmployeeDetailModal({
                   <div className="space-y-3 text-sm">
                     <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
                       <span className="text-gray-500 text-xs">Mã nhân viên (ID):</span>
-                      <span className="font-mono font-bold text-gray-900 text-xs">{employee.id}</span>
+                      <span className="font-mono font-bold text-gray-900 text-xs">{employee.employeeCode || employee.id}</span>
                     </div>
                     <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
                       <span className="text-gray-500 text-xs">Chi nhánh làm việc:</span>
                       <span className="font-semibold text-primary text-xs">
-                        {employee.branch}
+                        {getBranchDisplayName(employee.branchId)}
                       </span>
                     </div>
                     <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
@@ -849,22 +852,10 @@ export default function EmployeeDetailModal({
                     <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
                       <span className="text-gray-500 text-xs">Ngày vào làm việc:</span>
                       <span className="font-semibold text-gray-800 text-xs">
-                        {employee.joinDate || "Chưa cập nhật"}
+                        {formatDate(employee.joinDate) || "Chưa cập nhật"}
                       </span>
                     </div>
-                    <div className="p-3.5 rounded-xl bg-purple-50/60 border border-purple-100 text-xs text-purple-900 space-y-1.5">
-                      <div className="font-bold flex items-center gap-1.5">
-                        <FontAwesomeIcon icon={faInfoCircle} className="text-purple-600" />
-                        Phạm vi quyền hạn:
-                      </div>
-                      <p className="text-[11px] leading-relaxed text-purple-800">
-                        {employee.systemRole === "admin"
-                          ? "Toàn quyền quản trị tất cả các phân hệ, quản lý tất cả chi nhánh, cấu hình Wi-Fi, bảng lương và cổng SOAP Ngân hàng."
-                          : employee.systemRole === "manager"
-                          ? "Quản lý vận hành chi nhánh phụ trách: xếp ca, phê duyệt đề xuất đổi ca / nghỉ phép, giám sát quân số trực ca thời gian thực."
-                          : "Thao tác cá nhân: xem ca làm, đăng ký ca tuần tới, chấm công Wi-Fi chi nhánh, xin đổi ca và xem phiếu lương."}
-                      </p>
-                    </div>
+                    {employee.resignedAt && <div className="flex justify-between items-center py-1.5"><span className="text-gray-500 text-xs">Ngày nghỉ việc:</span><span>{formatDate(employee.resignedAt)}</span></div>}
                   </div>
                 </div>
               </div>
@@ -875,49 +866,41 @@ export default function EmployeeDetailModal({
                   <h5 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
                     <FontAwesomeIcon icon={faBuilding} /> Vị trí công tác
                   </h5>
-                  <Field label="Chi nhánh làm việc" required>
-                    {isManager ? (
-                      <div className="px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 text-sm font-bold text-gray-800 flex items-center justify-between">
-                        <span>{managerBranch}</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-primary-50 text-primary border border-primary-200">
-                          Cố định theo quản lý
-                        </span>
-                      </div>
-                    ) : (
+                  {isAdmin && (
+                    <Field label="Chi nhánh làm việc" required>
                       <Select value={branch} onChange={(e) => setBranch(e.target.value)}>
                         <option value="">— Chọn chi nhánh —</option>
-                        {branch && !branches.some((b) => b.slug.toUpperCase() === branch) && (
+                        {branch && !branches.some((b) => b.id === branch) && (
                           <option value={branch}>{branch}</option>
                         )}
                         {branches.map((b) => (
-                          <option key={b.id} value={b.slug.toUpperCase()}>
-                            {b.name} ({b.slug.toUpperCase()})
+                          <option key={b.id} value={b.id}>
+                            {b.name} ({b.branchCode || b.id})
                           </option>
                         ))}
                       </Select>
-                    )}
-                  </Field>
+                    </Field>
+                  )}
 
                   <Field label="Phòng ban trực thuộc" required>
-                    <Select value={department} onChange={(e) => setDepartment(e.target.value)}>
+                    <Select value={department} onChange={(e) => { setDepartment(e.target.value); setPositionId(""); }}>
                       <option value="">— Chọn phòng ban —</option>
-                      {department && !departments.some((d) => d.name === department) && (
+                      {department && !departments.some((d) => d.id === department) && (
                         <option value={department}>{department}</option>
                       )}
                       {departments.map((d) => (
-                        <option key={d.id} value={d.name}>
-                          {d.name} ({d.code})
+                        <option key={d.id} value={d.id}>
+                          {d.name}
                         </option>
                       ))}
                     </Select>
                   </Field>
 
-                  <Field label="Vị trí / Chức vụ" required>
-                    <Input
-                      value={role}
-                      onChange={(e) => setRole(e.target.value)}
-                      placeholder="Nhân viên kinh doanh / Thu ngân..."
-                    />
+                  <Field label="Vị trí / Chức vụ">
+                    <Select value={positionId} onChange={e => setPositionId(e.target.value)}>
+                      <option value="">— Chưa gán vị trí —</option>
+                      {positions.filter(p => !p.departmentId || p.departmentId === department).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </Select>
                   </Field>
                 </div>
 
@@ -925,28 +908,32 @@ export default function EmployeeDetailModal({
                   <h5 className="text-xs font-bold uppercase tracking-wider text-purple-700 flex items-center gap-2">
                     <FontAwesomeIcon icon={faShieldHalved} /> Quyền hạn & Trạng thái
                   </h5>
-                  <Field label="Cấp vai trò hệ thống" required>
+                  <Field label="Cấp vai trò hệ thống" required hint={isAdmin ? undefined : ADMIN_ONLY_FIELD_HINT}>
                     <Select
                       value={systemRole}
                       onChange={(e) => setSystemRole(e.target.value as UserRole)}
-                      disabled={isManager}
+                      disabled={!isAdmin}
                     >
-                      <option value="staff">Nhân viên (Staff)</option>
-                      <option value="manager">Quản lý Chi nhánh (Manager)</option>
-                      <option value="admin">Quản trị viên (Admin)</option>
+                      <option value="" disabled>— Chưa có thông tin quyền —</option>
+                      <option value="staff">Nhân viên</option>
+                      <option value="manager">Quản lý Chi nhánh</option>
+                      <option value="admin">Quản trị viên</option>
                     </Select>
                   </Field>
 
                   <Field label="Trạng thái tài khoản" required>
                     <Select
                       value={status}
-                      onChange={(e) => setStatus(e.target.value as "đang làm" | "vô hiệu hóa")}
+                      onChange={(e) => setStatus(e.target.value as Employee["status"])}
+                      disabled={employee.status === "nghỉ việc"}
                     >
                       <option value="đang làm">Đang làm</option>
                       <option value="vô hiệu hóa">Vô hiệu hóa</option>
+                      {employee.status === "nghỉ việc" && <option value="nghỉ việc">Nghỉ việc</option>}
                     </Select>
                   </Field>
 
+                  {employee.resignedAt && <Field label="Ngày nghỉ việc"><Input value={formatDate(employee.resignedAt)} disabled /></Field>}
                   <Field label="Ngày vào làm việc" required>
                     <Input
                       value={joinDate}
@@ -987,6 +974,7 @@ export default function EmployeeDetailModal({
                       </span>
                     </div>
 
+                    {employee.salaryType === "monthly" && <div className="flex justify-between items-center py-1.5"><span className="text-gray-500 text-xs">Số công thỏa thuận:</span><span>{employee.standardWorkDays ?? "Chưa cập nhật"}</span></div>}
                     {employee.salaryType === "hourly" ? (
                       <div className="flex justify-between items-center py-1.5">
                         <span className="text-gray-500 text-xs">Đơn giá giờ làm:</span>
@@ -1078,12 +1066,15 @@ export default function EmployeeDetailModal({
                         onChange={(e) => setHourlySalary(Number(e.target.value))}
                         placeholder="35000"
                       />
-                      <p className="text-[11px] text-amber-700 mt-1">
-                        * Khi checkout, tiền công ca sẽ bằng: <strong>Số giờ làm × {Number(hourlySalary || 0).toLocaleString()} ₫</strong>
+                      <p className="text-[11px] text-gray-500 mt-1">
+                        * Mức lương theo giờ dùng để tổng kết lương tháng. Khi checkout hệ thống ghi nhận công và khấu trừ phạt vi phạm nếu có.
                       </p>
                     </Field>
                   ) : (
-                    <Field label="Mức lương cơ bản tháng (VNĐ/tháng)" required>
+                    <Field
+                      label="Mức lương cơ bản tháng (VNĐ/tháng)"
+                      required
+                    >
                       <Input
                         type="number"
                         value={baseSalary}
@@ -1092,6 +1083,7 @@ export default function EmployeeDetailModal({
                       />
                     </Field>
                   )}
+                  {salaryType === "monthly" && <Field label="Số công thỏa thuận" required><Input type="number" value={standardWorkDays} onChange={e => setStandardWorkDays(e.target.value)} placeholder="Nhập số công thỏa thuận" /></Field>}
                 </div>
 
                 <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
@@ -1157,7 +1149,7 @@ export default function EmployeeDetailModal({
                     <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
                       <span className="text-gray-500 text-xs">Ngày cấp:</span>
                       <span className="font-semibold text-gray-800 text-xs">
-                        {employee.issueDate || "Chưa cập nhật"}
+                        {formatDate(employee.issueDate) || "Chưa cập nhật"}
                       </span>
                     </div>
                     <div className="flex justify-between items-center py-1.5 border-b border-gray-50">
@@ -1202,11 +1194,11 @@ export default function EmployeeDetailModal({
                           </span>
                         )}
                       </div>
-                      {typeof employee.cccdFront === "string" && employee.cccdFront ? (
+                      {employee.cccdFront ? (
                         <div
                           onClick={() =>
                             setPreviewImage({
-                              url: employee.cccdFront as string,
+                              url: employee.cccdFront ?? "",
                               title: `CCCD Mặt trước — ${employee.name}`,
                             })
                           }
@@ -1239,11 +1231,11 @@ export default function EmployeeDetailModal({
                           </span>
                         )}
                       </div>
-                      {typeof employee.cccdBack === "string" && employee.cccdBack ? (
+                      {employee.cccdBack ? (
                         <div
                           onClick={() =>
                             setPreviewImage({
-                              url: employee.cccdBack as string,
+                              url: employee.cccdBack ?? "",
                               title: `CCCD Mặt sau — ${employee.name}`,
                             })
                           }

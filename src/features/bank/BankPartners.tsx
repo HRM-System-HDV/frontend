@@ -1,11 +1,10 @@
-"use client";
+﻿"use client";
 
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faBuildingColumns,
-  faCheck,
   faCircleCheck,
-  faKey,
+  faCircleXmark,
   faShieldHalved,
   faStar,
 } from "@fortawesome/free-solid-svg-icons";
@@ -16,24 +15,22 @@ import type { BankPartner } from "./types";
 
 interface Props {
   partners: BankPartner[];
-  onSetPrimary: (id: string) => void;
+  onAddAccount: () => void;
   onOpenConfig: (p: BankPartner) => void;
 }
 
 export default function BankPartnersList({
   partners,
-  onSetPrimary,
+  onAddAccount,
   onOpenConfig,
 }: Props) {
   return (
     <Card>
       <CardHeader>
-        <div>
-          <CardTitle>Tài khoản Doanh nghiệp & Ngân hàng Chi lương</CardTitle>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Tài khoản nguồn phục vụ thanh toán tiền lương và phụ cấp tự động cho nhân viên
-          </p>
-        </div>
+        <CardTitle>Tài khoản Doanh nghiệp & Ngân hàng Chi lương</CardTitle>
+        <Button variant="white" size="sm" onClick={onAddAccount}>
+          Thêm
+        </Button>
       </CardHeader>
       <CardBody>
         {partners.length === 0 ? (
@@ -44,6 +41,7 @@ export default function BankPartnersList({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {partners.map((partner) => {
             const isPrimary = partner.isPrimary;
+            const isConnected = partner.connectionStatus === "connected";
             return (
               <div
                 key={partner.id}
@@ -75,58 +73,57 @@ export default function BankPartnersList({
                       {partner.shortName}
                     </h4>
                     <p className="text-xs text-gray-500 truncate">
-                      {partner.branch}
+                      {partner.bankBranch || partner.branch}
                     </p>
                   </div>
                 </div>
 
                 <div className="mt-4 space-y-2 text-xs">
-                  <div className="flex justify-between items-center text-gray-600 bg-gray-50 p-2 rounded-lg border border-gray-100">
+                  <div className="flex justify-between items-center text-gray-600">
                     <span>Số tài khoản:</span>
-                    <span className="font-mono font-bold text-gray-900">
+                    <span className="font-mono font-bold text-gray-900 text-right">
                       {partner.accountNumber}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-gray-600">
                     <span>Chủ tài khoản:</span>
-                    <span className="font-semibold text-gray-800 truncate max-w-[170px]">
+                    <span className="font-semibold text-gray-800 text-right truncate max-w-[170px]">
                       {partner.accountName}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-gray-600">
                     <span>Số dư khả dụng:</span>
-                    <span className="font-bold text-emerald-700 text-sm">
+                    <span className="font-bold text-emerald-700 text-sm text-right">
                       {formatVND(partner.balance)}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-gray-600">
                     <span>Hình thức chi lương:</span>
-                    <span className="font-medium text-gray-800 bg-gray-100 px-2 py-0.5 rounded text-[11px]">
+                    <span className="font-medium text-gray-800 text-right">
                       Chuyển tiền theo lô 24/7
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-gray-600">
-                    <span>Trạng thái liên kết:</span>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                      <FontAwesomeIcon icon={faCircleCheck} fontSize={11} /> Sẵn sàng chuyển tiền
-                    </span>
+                    <span>Kết nối SOAP</span>
+                    {isConnected ? (
+                      <span className="inline-flex items-center justify-end gap-1 text-[11px] font-semibold text-emerald-700 text-right">
+                        <FontAwesomeIcon icon={faCircleCheck} fontSize={11} /> Đã kết nối
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center justify-end gap-1 text-[11px] font-semibold text-red-600 text-right">
+                        <FontAwesomeIcon icon={faCircleXmark} fontSize={11} /> Chưa xác nhận kết nối
+                      </span>
+                    )}
                   </div>
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
-                  {!isPrimary ? (
-                    <Button
-                      variant="white"
-                      size="sm"
-                      className="text-xs flex-1"
-                      onClick={() => onSetPrimary(partner.id)}
-                    >
-                      <FontAwesomeIcon icon={faCheck} fontSize={12} /> Chọn làm nguồn chính
-                    </Button>
-                  ) : (
+                  {isPrimary ? (
                     <span className="text-xs text-primary font-semibold flex items-center gap-1">
                       <FontAwesomeIcon icon={faShieldHalved} fontSize={12} /> Nguồn chi mặc định
                     </span>
+                  ) : (
+                    <span className="text-xs text-gray-400">Chưa phải nguồn chính</span>
                   )}
                   <Button
                     variant="white"

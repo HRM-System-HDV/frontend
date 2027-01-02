@@ -1,18 +1,22 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCamera, faCheck, faCircleExclamation, faClock, faFire, faLocationDot, faMagnifyingGlassPlus, faMobileScreen, faRotateRight, faThumbtack, faTrashCan, faUser } from "@fortawesome/free-solid-svg-icons";
+import { faCamera, faCheck, faCircleExclamation, faClock, faFire, faLocationDot, faMagnifyingGlassPlus, faUser } from "@fortawesome/free-solid-svg-icons";
 import type { TaskItem } from "./types";
+import { formatDateTime } from "@/lib/utils";
 
 interface TaskDetailModalProps {
   open: boolean;
   onClose: () => void;
   task: TaskItem | null;
   onComplete: (taskId: string, photoUrl?: string) => void;
-  onDelete: (taskId: string) => void;
+  /** Không truyền = người dùng không được xóa nhiệm vụ (nhân viên). */
+  onDelete?: (taskId: string) => void;
+  /** Phân giải branchId chi nhánh -> tên hiển thị (fallback = chính branchId). */
+  branchLabel?: (branchId: string) => string;
 }
 
 export default function TaskDetailModal({
@@ -21,15 +25,10 @@ export default function TaskDetailModal({
   task,
   onComplete,
   onDelete,
+  branchLabel,
 }: TaskDetailModalProps) {
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(task?.proofPhotoUrl || null);
   const [zoomOpen, setZoomOpen] = useState(false);
-
-  useEffect(() => {
-    if (task) {
-      setPhotoUrl(task.proofPhotoUrl || null);
-    }
-  }, [task]);
 
   if (!task) return null;
 
@@ -51,6 +50,7 @@ export default function TaskDetailModal({
   };
 
   const handleDelete = () => {
+    if (!onDelete) return;
     if (confirm(`Bạn có chắc chắn muốn xóa nhiệm vụ "${task.title}"?`)) {
       onDelete(task.id);
       onClose();
@@ -66,23 +66,21 @@ export default function TaskDetailModal({
         size="lg"
         footer={
           <div className="flex items-center justify-between w-full">
-            <Button variant="danger" size="sm" onClick={handleDelete}>
-              <FontAwesomeIcon icon={faTrashCan} fontSize={16} className="mr-1 inline" />
-              Xóa nhiệm vụ
-            </Button>
+            {onDelete ? (
+              <Button variant="danger" onClick={handleDelete} className="min-w-[80px]">
+                Xóa
+              </Button>
+            ) : (
+              <span />
+            )}
 
             <div className="flex items-center gap-2">
-              <Button variant="white" onClick={onClose}>
+              <Button variant="white" onClick={onClose} className="min-w-[80px]">
                 Đóng
               </Button>
               {!isCompleted && (
-                <Button variant="primary" onClick={handleConfirmComplete}>
-                  <FontAwesomeIcon icon={faCheck} fontSize={16} className="mr-1 inline" />
-                  {task.requirePhoto
-                    ? photoUrl
-                      ? "Xác nhận duyệt ảnh & Hoàn thành"
-                      : "Duyệt hoàn thành đặc cách"
-                    : "Xác nhận hoàn thành"}
+                <Button variant="primary" onClick={handleConfirmComplete} className="min-w-[80px]">
+                  Duyệt
                 </Button>
               )}
             </div>
@@ -130,34 +128,21 @@ export default function TaskDetailModal({
             </div>
           </div>
 
-          {/* Hàng 2: Thông tin phân loại & Phụ trách */}
+          {/* Người khởi tạo và người thực hiện */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-gray-50 border border-gray-200 rounded-xl p-3.5 text-xs">
             <div>
-              <span className="text-gray-500 block mb-1 font-medium">Nguồn gốc công việc:</span>
-              {task.sourceType === "manager" ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold bg-rose-50 text-rose-800 border border-rose-200">
-                  <FontAwesomeIcon icon={faThumbtack} fontSize={13} className="text-rose-600" />
-                  Quản lý giao riêng
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold bg-blue-50 text-blue-800 border border-blue-200">
-                  <FontAwesomeIcon icon={faRotateRight} fontSize={13} className="text-blue-600" />
-                  Cố định theo ca {task.shiftName ? `• ${task.shiftName}` : ""}
-                </span>
-              )}
-              <div className="text-gray-500 mt-1.5">
+              <div className="text-gray-500">
                 Người khởi tạo: <strong className="text-gray-700">{task.assignedByName}</strong>
               </div>
             </div>
 
             <div>
-              <span className="text-gray-500 block mb-1 font-medium">Đối tượng thực hiện:</span>
-              <div className="font-semibold text-gray-800 text-sm flex items-center gap-1.5">
-                <span>{task.assignedToName}</span>
-                <span className="text-gray-400 font-normal text-xs">({task.branch})</span>
+              <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                <span className="text-gray-500 font-medium whitespace-nowrap">Đối tượng thực hiện:</span>
+                <span className="font-semibold text-gray-800 text-xs">{task.assignedToName}</span>
               </div>
-              <div className="text-gray-500 mt-1.5 flex items-center gap-1">
-                <FontAwesomeIcon icon={faClock} fontSize={14} className={isOverdue ? "text-red-600" : "text-gray-400"} />
+              <div className="text-gray-500 flex items-center gap-1">
+                <FontAwesomeIcon icon={faClock} fontSize={13} className={isOverdue ? "text-red-600" : "text-gray-400"} />
                 <span>Hạn chót: </span>
                 <strong className={isOverdue ? "text-red-600 font-bold" : "text-gray-700"}>
                   {task.dueDate} {isOverdue && "(Đã quá hạn)"}
@@ -228,18 +213,18 @@ export default function TaskDetailModal({
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <FontAwesomeIcon icon={faUser} fontSize={14} className="text-gray-400 shrink-0" />
                       <span className="truncate">
-                        Người chụp:{" "}
+                        Người nộp ảnh:{" "}
                         <strong className="text-gray-800 whitespace-nowrap">
-                          {task.photoSubmittedBy || task.assignedToName}
+                          {task.photoSubmittedByName || "Chưa có thông tin"}
                         </strong>
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 whitespace-nowrap">
                       <FontAwesomeIcon icon={faClock} fontSize={14} className="text-gray-400 shrink-0" />
                       <span>
-                        Thời gian chụp:{" "}
+                        Thời gian nộp ảnh:{" "}
                         <strong className="text-gray-800 whitespace-nowrap">
-                          {task.photoSubmittedAt || task.completedAt || task.dueDate}
+                          {task.photoSubmittedAt ? formatDateTime(task.photoSubmittedAt) : "Chưa có thông tin"}
                         </strong>
                       </span>
                     </div>
@@ -247,28 +232,21 @@ export default function TaskDetailModal({
                       <FontAwesomeIcon icon={faLocationDot} fontSize={14} className="text-gray-400 shrink-0" />
                       <span>
                         Chi nhánh:{" "}
-                        <strong className="text-gray-800">{task.branch}</strong>
+                        <strong className="text-gray-800">
+                          {task.branch
+                            ? branchLabel
+                              ? branchLabel(task.branch)
+                              : task.branch
+                            : "—"}
+                        </strong>
                       </span>
                     </div>
                   </div>
                 </div>
               ) : (
                 /* Trường hợp 2: Nhân viên CHƯA chụp/gửi ảnh minh chứng */
-                <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-5 text-center">
-                  <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-2.5">
-                    <FontAwesomeIcon icon={faClock} fontSize={24} />
-                  </div>
-                  <h5 className="text-sm font-bold text-gray-800 mb-1">
-                    Chưa có ảnh minh chứng từ nhân viên
-                  </h5>
-                  <p className="text-xs text-gray-600 max-w-md mx-auto leading-relaxed mb-3">
-                    Nhiệm vụ này bắt buộc chụp ảnh kết quả thực tế tại chi nhánh. Hiện tại nhân sự phụ trách (
-                    <strong className="text-gray-800">{task.assignedToName}</strong>) chưa nộp ảnh minh chứng qua ứng dụng di động HRM.
-                  </p>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-100 px-3 py-1 rounded-full">
-                    <FontAwesomeIcon icon={faMobileScreen} fontSize={14} />
-                    Hệ thống đang chờ nhân viên chụp & gửi ảnh từ điện thoại
-                  </span>
+                <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-800 font-medium">
+                  Chưa có ảnh minh chứng từ nhân viên
                 </div>
               )
             ) : (
@@ -305,10 +283,10 @@ export default function TaskDetailModal({
             </div>
             <div className="text-xs text-gray-500 flex items-center justify-between px-1">
               <span>
-                Ảnh chụp bởi: <strong className="text-gray-700">{task.photoSubmittedBy || task.assignedToName}</strong>
+                Người nộp ảnh: <strong className="text-gray-700">{task.photoSubmittedByName || "Chưa có thông tin"}</strong>
               </span>
               <span>
-                Thời gian: <strong className="text-gray-700">{task.photoSubmittedAt || task.completedAt || task.dueDate}</strong>
+                Thời gian nộp ảnh: <strong className="text-gray-700">{task.photoSubmittedAt ? formatDateTime(task.photoSubmittedAt) : "Chưa có thông tin"}</strong>
               </span>
             </div>
           </div>

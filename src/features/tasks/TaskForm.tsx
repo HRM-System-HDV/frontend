@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Modal from "@/components/ui/Modal";
 import Button from "@/components/ui/Button";
-import type { TaskItem, TaskPriority, TaskSourceType } from "./types";
+import type { TaskItem, TaskPriority } from "./types";
 import type { Employee } from "@/types";
+import { formatDateTime, toInputDateTime } from "@/lib/utils";
 
 interface CreateTaskModalProps {
   open: boolean;
@@ -25,8 +26,6 @@ export default function CreateTaskModal({
 }: CreateTaskModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [sourceType, setSourceType] = useState<TaskSourceType>("manager");
-  const [shiftName, setShiftName] = useState("Ca Sáng (07:00 - 14:00)");
   const [assignedToEmail, setAssignedToEmail] = useState(
     employees.length > 0 ? employees[0].email : ""
   );
@@ -35,40 +34,28 @@ export default function CreateTaskModal({
   const [dueDate, setDueDate] = useState(() => {
     const d = new Date();
     d.setHours(d.getHours() + 4);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    const hh = String(d.getHours()).padStart(2, "0");
-    const min = String(d.getMinutes()).padStart(2, "0");
-    return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+    return toInputDateTime(d);
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
-    const isShift = sourceType === "shift";
     const selectedEmployee = employees.find((emp) => emp.email === assignedToEmail);
-    const empName = isShift
-      ? `Tất cả nhân sự trực ${shiftName.split("(")[0].trim()}`
-      : (selectedEmployee ? selectedEmployee.name : "Nhân viên");
-    const empEmail = isShift ? "shift_all" : assignedToEmail;
-    const empBranch = isShift ? currentBranch : (selectedEmployee ? selectedEmployee.branch : currentBranch);
+    if (!selectedEmployee) return;
 
     const newTask: TaskItem = {
       id: `task-${Date.now()}`,
       title: title.trim(),
       description: description.trim(),
-      sourceType,
-      assignedByName: sourceType === "manager" ? `${currentUserName} (Giao việc)` : `Quy trình ${shiftName.split("(")[0].trim()}`,
-      shiftName: isShift ? shiftName : undefined,
-      branch: empBranch,
-      dueDate: dueDate.replace("T", " "),
+      assignedByName: `${currentUserName} (Giao việc)`,
+      branch: selectedEmployee.branchId || currentBranch || "",
+      dueDate: new Date(dueDate).toISOString(),
       status: "pending",
       priority,
-      assignedToEmail: empEmail,
-      assignedToName: empName,
-      createdAt: new Date().toISOString().replace("T", " ").substring(0, 16),
+      assignedToName: selectedEmployee.name,
+      assignedToId: selectedEmployee.id,
+      createdAt: formatDateTime(new Date()),
       requirePhoto,
     };
 
@@ -96,7 +83,7 @@ export default function CreateTaskModal({
         </div>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
           <label className="block text-sm font-semibold text-gray-800 mb-1">
             Tiêu đề công việc <span className="text-red-500">*</span>
@@ -111,105 +98,50 @@ export default function CreateTaskModal({
           />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-semibold text-gray-800 mb-1">
-              Phân loại nguồn việc
-            </label>
-            <select
-              value={sourceType}
-              onChange={(e) => setSourceType(e.target.value as TaskSourceType)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-primary"
-            >
-              <option value="manager">Quản lý giao riêng</option>
-              <option value="shift">Cố định theo ca làm việc</option>
-            </select>
-          </div>
-
-          {sourceType === "shift" ? (
-            <div>
-              <label className="block text-sm font-semibold text-gray-800 mb-1">
-                Ca làm việc áp dụng
-              </label>
-              <select
-                value={shiftName}
-                onChange={(e) => setShiftName(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-primary"
-              >
-                <option value="Ca Sáng (07:00 - 14:00)">Ca Sáng (07:00 - 14:00)</option>
-                <option value="Ca Chiều (14:00 - 22:00)">Ca Chiều (14:00 - 22:00)</option>
-                <option value="Ca Tối (18:00 - 23:00)">Ca Tối (18:00 - 23:00)</option>
-              </select>
-            </div>
-          ) : (
-            <div>
-              <label className="block text-sm font-semibold text-gray-800 mb-1">
-                Mức độ ưu tiên
-              </label>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-primary"
-              >
-                <option value="normal">Bình thường</option>
-                <option value="high">Quan trọng</option>
-                <option value="urgent">Khẩn cấp</option>
-              </select>
-            </div>
-          )}
+        <div>
+          <label className="block text-sm font-semibold text-gray-800 mb-1">
+            Người thực hiện (Nhân sự) <span className="text-red-500">*</span>
+          </label>
+          <select
+            value={assignedToEmail}
+            onChange={(e) => setAssignedToEmail(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-primary"
+          >
+            {employees.map((emp) => (
+              <option key={emp.id} value={emp.email}>
+                {emp.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-semibold text-gray-800 mb-1">
+            Mức độ ưu tiên
+          </label>
+          <select
+            value={priority}
+            onChange={(e) => setPriority(e.target.value as TaskPriority)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-primary"
+          >
+            <option value="normal">Bình thường</option>
+            <option value="high">Quan trọng</option>
+            <option value="urgent">Khẩn cấp</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-sm font-semibold text-gray-800 mb-1">
+            Hạn chót hoàn thành (Deadline) <span className="text-red-500">*</span>
+          </label>
+          <input
+            type="datetime-local"
+            required
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-primary focus:border-transparent"
+          />
         </div>
 
-        {sourceType === "manager" ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-gray-800 mb-1">
-                Người thực hiện (Nhân sự) <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={assignedToEmail}
-                onChange={(e) => setAssignedToEmail(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-primary"
-              >
-                {employees.map((emp) => (
-                  <option key={emp.id} value={emp.email}>
-                    {emp.name} ({emp.role} - {emp.branch})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold text-gray-800 mb-1">
-                Hạn chót hoàn thành (Deadline) <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="datetime-local"
-                required
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-semibold text-gray-800 mb-1">
-                Hạn chót hoàn thành trong ca <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="datetime-local"
-                required
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Yêu cầu chụp ảnh minh chứng */}
-        <div className="bg-red-50/70 border border-red-200 rounded-lg p-3 flex items-start gap-3">
+        <div className="md:col-span-2 bg-red-50/70 border border-red-200 rounded-lg p-3 flex items-start gap-3">
           <input
             id="requirePhotoCheck"
             type="checkbox"
@@ -227,7 +159,7 @@ export default function CreateTaskModal({
           </label>
         </div>
 
-        <div>
+        <div className="md:col-span-2">
           <label className="block text-sm font-semibold text-gray-800 mb-1">
             Mô tả chi tiết / Hướng dẫn thực hiện
           </label>
@@ -243,3 +175,4 @@ export default function CreateTaskModal({
     </Modal>
   );
 }
+

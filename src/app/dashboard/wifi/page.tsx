@@ -1,160 +1,107 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faPlus } from "@fortawesome/free-solid-svg-icons";
+import { faCircleCheck, faTriangleExclamation } from "@fortawesome/free-solid-svg-icons";
 import PageHeader from "@/components/ui/PageHeader";
 import Button from "@/components/ui/Button";
-import type { WifiConfig } from "@/types";
+import type { WifiConfig, Branch } from "@/types";
 import WifiTableSection from "@/features/wifi/WifiList";
-import WifiFormModal, { type WifiFormPayload } from "@/features/wifi/WifiForm";
 import { useCurrentUser } from "@/context/AuthContext";
-import { apiGet, apiPost, GATEWAY_URL, GatewayError } from "@/lib/api";
+import { canAccessPath, NoAccessNotice } from "@/lib/permissions";
+import { apiGet, apiDelete, GatewayError } from "@/lib/api";
 
-// api.ts dùng chung chưa có apiPut/apiDelete (quy tắc phân công: chỉ đọc, không sửa)
-// nên đặt helper cục bộ trong trang, giống tiền lệ các trang trước của Agent 2.
-async function parseEnvelope<T>(res: Response): Promise<T> {
-  const text = await res.text();
-  let body: unknown = null;
-  try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    body = null;
-  }
-  if (!res.ok) {
-    const err = (body as { error?: { code: string; message: string } } | null)?.error;
-    throw new GatewayError(err?.code || `HTTP_${res.status}`, err?.message || `Lỗi hệ thống (${res.status})`, res.status);
-  }
-  if (body !== null && typeof body === "object" && "data" in body) {
-    return (body as { data: T }).data;
-  }
-  return body as T;
-}
-
-async function apiPut<T>(path: string, payload: unknown): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  try {
-    const res = await fetch(`${GATEWAY_URL}${path}`, {
-      method: "PUT",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-    return await parseEnvelope<T>(res);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function apiDelete<T>(path: string): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  try {
-    const res = await fetch(`${GATEWAY_URL}${path}`, {
-      method: "DELETE",
-      credentials: "include",
-      signal: controller.signal,
-    });
-    return await parseEnvelope<T>(res);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+const errorMessage = (e: unknown, fallback: string) =>
+  e instanceof GatewayError ? e.message : fallback;
 
 export default function WifiPage() {
-  const { role, branchSlug } = useCurrentUser();
-  const isManager = role === "manager";
+  const { role } = useCurrentUser();
+  const isAdmin = role === "admin";
+  const allowed = canAccessPath(role, "/dashboard/wifi");
   const [configs, setConfigs] = useState<WifiConfig[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloadToken, setReloadToken] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState<WifiConfig | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ text: string; tone: "success" | "danger" } | null>(null);
 
-  const fetchData = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await apiGet<WifiConfig[]>("/api/wifi-configs");
-      setConfigs(data || []);
-    } catch (e) {
-      setError(e instanceof GatewayError ? e.message : "Lỗi tải cấu hình Wi-Fi");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const showToast = (text: string, tone: "success" | "danger" = "success") => {
+    setToast({ text, tone });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const refetch = () => setReloadToken((token) => token + 1);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  const filteredConfigs = useMemo(
-    () => (isManager ? configs.filter((c) => c.branch.toLowerCase().replace("-", "") === branchSlug.replace("-", "")) : configs),
-    [configs, isManager, branchSlug]
-  );
-
-  const handleOpenCreate = () => {
-    setEditingItem(null);
-    setModalOpen(true);
-  };
-
-  const handleOpenEdit = (item: WifiConfig) => {
-    setEditingItem(item);
-    setModalOpen(true);
-  };
-
-  const handleSubmit = async (payload: WifiFormPayload) => {
-    setSaving(true);
-    try {
-      if (editingItem) {
-        const updated = await apiPut<WifiConfig>(`/api/wifi-configs/${editingItem.id}`, payload);
-        setConfigs((prev) => prev.map((c) => (c.id === editingItem.id ? updated : c)));
-      } else {
-        const created = await apiPost<WifiConfig>("/api/wifi-configs", payload);
-        setConfigs((prev) => [created, ...prev]);
-      }
-      setModalOpen(false);
-      setEditingItem(null);
-    } catch (e) {
-      alert(e instanceof GatewayError ? e.message : "Lỗi lưu cấu hình Wi-Fi.");
-    } finally {
-      setSaving(false);
-    }
-  };
+    // integration-service trả 403 cho vai trò ngoài admin: đừng gọi API khi trang
+    // đã chặn — nếu không bảng lỗi hiện ra sau màn "Không có quyền truy cập".
+    if (!allowed) return undefined;
+    let ignore = false;
+    Promise.all([
+      apiGet<WifiConfig[]>("/api/wifi-configs"),
+      apiGet<Branch[]>("/api/branches").catch(() => [] as Branch[]),
+    ])
+      .then(([wifiData, branchData]) => {
+        if (ignore) return;
+        setConfigs(wifiData || []);
+        setBranches(Array.isArray(branchData) ? branchData : []);
+        setError(null);
+        setLoading(false);
+      })
+      .catch((e: unknown) => {
+        if (ignore) return;
+        setError(errorMessage(e, "Lỗi tải cấu hình Wi-Fi"));
+        setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [reloadToken, allowed]);
 
   const handleDelete = async (id: string) => {
-    const target = configs.find((c) => c.id === id);
-    if (!confirm(`Bạn có chắc chắn muốn xóa Wi-Fi "${target?.ssid ?? ""}" (${target?.branch ?? ""}) không?`)) return;
     try {
-      await apiDelete(`/api/wifi-configs/${id}`);
-      setConfigs((prev) => prev.filter((c) => c.id !== id));
-    } catch (e) {
-      alert(e instanceof GatewayError ? e.message : "Lỗi xóa cấu hình Wi-Fi.");
+      await apiDelete(`/api/wifi-configs/${encodeURIComponent(id)}`);
+      showToast("Đã xóa cấu hình Wi-Fi");
+      refetch();
+    } catch (e: unknown) {
+      showToast(errorMessage(e, "Không thể xóa Wi-Fi"), "danger");
     }
   };
+
+  // Trang chỉ có đọc + xóa, không có thêm/sửa: SSID/BSSID chỉ đọc được từ thiết bị
+  // đang bắt sóng nên màn hình quản trị Wi-Fi nằm ở app Mobile
+  // (mobile/lib/src/features/wifi_config, docs/SERVICES_FEATURES.md:127).
+  // Web là nơi admin kiểm tra danh sách đã cấu hình, nên chỉ cần đọc và gỡ cấu hình sai.
+  if (!allowed) {
+    return <NoAccessNotice />;
+  }
 
   return (
     <div>
+      {toast && (
+        <div
+          className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg border text-sm font-medium ${
+            toast.tone === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-red-50 border-red-200 text-red-800"
+          }`}
+        >
+          <FontAwesomeIcon
+            icon={toast.tone === "success" ? faCircleCheck : faTriangleExclamation}
+            className="text-base"
+          />
+          <span>{toast.text}</span>
+        </div>
+      )}
+
       <PageHeader
-        title="Cấu hình Wi-Fi"
         breadcrumb={[{ label: "HR", href: "#" }, { label: "Wi-Fi chấm công" }]}
-        actions={
-          !isManager ? (
-            <div className="flex items-center gap-2">
-              <Button onClick={handleOpenCreate} className="text-xs">
-                <FontAwesomeIcon icon={faPlus} fontSize={14} /> Thêm Wi-Fi
-              </Button>
-            </div>
-          ) : undefined
-        }
       />
 
       {error && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium flex items-center justify-between gap-3">
           <span>{error}</span>
-          <Button variant="white" onClick={fetchData} className="text-xs shrink-0">
+          <Button variant="white" onClick={refetch} className="text-xs shrink-0">
             Thử lại
           </Button>
         </div>
@@ -168,20 +115,13 @@ export default function WifiPage() {
             <div className="text-xs text-gray-500">Đang tải cấu hình Wi-Fi qua Gateway...</div>
           </div>
         ) : (
-          <WifiTableSection configs={filteredConfigs} onEdit={handleOpenEdit} onDelete={handleDelete} />
+          <WifiTableSection
+            configs={configs}
+            onDelete={isAdmin ? handleDelete : undefined}
+            branchLabel={(branchId) => branches.find((b) => b.id === branchId)?.name || branchId}
+          />
         )}
       </div>
-
-      <WifiFormModal
-        open={modalOpen}
-        onClose={() => {
-          setModalOpen(false);
-          setEditingItem(null);
-        }}
-        initial={editingItem}
-        saving={saving}
-        onSubmit={handleSubmit}
-      />
     </div>
   );
 }

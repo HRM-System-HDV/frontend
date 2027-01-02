@@ -11,11 +11,27 @@ import RequestDetailModal from "./RequestDetail";
 
 interface Props {
   requests: ShiftRequest[];
-  onApprove: (id: string) => void;
-  onReject: (id: string) => void;
+  onApprove?: (id: string) => void;
+  onReject?: (id: string) => void;
+  onDelete?: (id: string) => Promise<void>;
+  canDelete?: (request: ShiftRequest) => boolean;
+  /** Cho phép thao tác trên đơn đổi ca ở chế độ tự chấp nhận (chỉ admin). */
+  canReviewPeerAcceptedSwap?: boolean;
+  emptyMessage?: string;
+  /** Đổi branchId chi nhánh thành tên hiển thị; thiếu thì hiện branchId gốc. */
+  branchLabel?: (branchId: string) => string;
 }
 
-export default function ShiftRequestSection({ requests, onApprove, onReject }: Props) {
+export default function ShiftRequestSection({
+  requests,
+  onApprove,
+  onReject,
+  onDelete,
+  canDelete,
+  canReviewPeerAcceptedSwap,
+  emptyMessage,
+  branchLabel,
+}: Props) {
   const [selectedRequest, setSelectedRequest] = useState<ShiftRequest | null>(null);
   const pendingCount = requests.filter((r) => r.status === "chờ duyệt").length;
 
@@ -62,18 +78,28 @@ export default function ShiftRequestSection({ requests, onApprove, onReject }: P
     },
     {
       key: "employee",
+      className: "whitespace-normal",
       header: "Nhân viên",
       render: (r) => <span className="font-semibold text-gray-800">{r.employee}</span>,
     },
     {
       key: "branch",
       header: "Chi nhánh",
-      render: (r) => <Badge tone="gray">{r.branch}</Badge>,
+      render: (r) => <Badge tone="gray">{branchLabel ? branchLabel(r.branch) : r.branch}</Badge>,
     },
     {
       key: "period",
-      header: "Thời gian",
-      render: (r) => <span className="text-gray-600 text-sm">{r.from} → {r.to}</span>,
+      className: "whitespace-normal",
+      header: "Thời gian / Số tiền",
+      render: (r) => (
+        r.type === "tạm ứng" ? (
+          <span className="font-semibold text-purple-700 text-sm">
+            {r.amount || r.title || "—"}
+          </span>
+        ) : (
+          <span className="text-gray-600 text-sm">{r.periodLabel || "Chưa có thông tin thời gian"}</span>
+        )
+      ),
     },
     {
       key: "status",
@@ -112,18 +138,22 @@ export default function ShiftRequestSection({ requests, onApprove, onReject }: P
             data={requests}
             rowKey={(r) => r.id}
             onRowClick={(r) => setSelectedRequest(r)}
-            emptyMessage="Không có yêu cầu nào"
+            emptyMessage={emptyMessage ?? "Không có yêu cầu nào"}
           />
         </CardBody>
       </Card>
 
       {/* Modal Chi tiết yêu cầu & 2 nút xác nhận Phê duyệt / Từ chối */}
       <RequestDetailModal
+        key={currentSelectedRequest?.id ?? "none"}
         open={!!currentSelectedRequest}
         onClose={() => setSelectedRequest(null)}
         request={currentSelectedRequest}
         onApprove={onApprove}
         onReject={onReject}
+        onDelete={currentSelectedRequest && canDelete?.(currentSelectedRequest) ? onDelete : undefined}
+        canReviewPeerAcceptedSwap={canReviewPeerAcceptedSwap}
+        branchLabel={branchLabel}
       />
     </>
   );
